@@ -1,0 +1,208 @@
+--!strict
+-- Cauldron menu. Lists recipes; "Fuse" auto-picks matching input keys from the
+-- inventory (oldest first, never the equipped key when avoidable) and sends the
+-- request — the server re-validates everything (tier, ownership, rarities,
+-- distance to the cauldron).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local Types = require(Shared:WaitForChild("Types"))
+
+local ClientState = require(script.Parent:WaitForChild("ClientState"))
+
+local ROW_HEIGHT = 56
+
+local CauldronUI = {}
+
+-- Greedy pick: for each required rarity, take the oldest owned key of that
+-- rarity not already picked, preferring non-equipped keys.
+local function pickInputs(snapshot: Types.ProfileSnapshot, recipe: Types.RecipeDef): { string }?
+    local picked: { [string]: boolean } = {}
+    local result: { string } = {}
+    for _, rarityName in recipe.inputRarities do
+        local found: string? = nil
+        for _, preferNonEquipped in { true, false } do
+            for _, keyInstance in snapshot.Keys do
+                local keyDef = Config.SOUNDS[keyInstance.keyId]
+                local isEquipped = snapshot.EquippedInstanceId == keyInstance.instanceId
+                if
+                    keyDef ~= nil
+                    and keyDef.rarity == rarityName
+                    and not picked[keyInstance.instanceId]
+                    and (not preferNonEquipped or not isEquipped)
+                then
+                    found = keyInstance.instanceId
+                    break
+                end
+            end
+            if found ~= nil then
+                break
+            end
+        end
+        if found == nil then
+            return nil
+        end
+        picked[found] = true
+        table.insert(result, found)
+    end
+    return result
+end
+
+local function recipeText(recipe: Types.RecipeDef): string
+    local counts: { [string]: number } = {}
+    local order: { string } = {}
+    for _, rarityName in recipe.inputRarities do
+        if counts[rarityName] == nil then
+            table.insert(order, rarityName)
+        end
+        counts[rarityName] = (counts[rarityName] or 0) + 1
+    end
+    local parts: { string } = {}
+    for _, rarityName in order do
+        table.insert(parts, `{counts[rarityName]}× {rarityName}`)
+    end
+    local output = Config.SOUNDS[recipe.outputKeyId]
+    return `{table.concat(parts, " + ")} → {output.name}`
+end
+
+local function makeUi(): (Frame, ScrollingFrame)
+    local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "CauldronUI"
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = playerGui
+
+    local toggle = Instance.new("TextButton")
+    toggle.Size = UDim2.fromOffset(120, 56)
+    toggle.Position = UDim2.new(0, 268, 1, -68)
+    toggle.Text = "⚗️ Fuse"
+    toggle.TextScaled = true
+    toggle.Font = Enum.Font.GothamBold
+    toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    toggle.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+    local toggleCorner = Instance.new("UICorner")
+    toggleCorner.CornerRadius = UDim.new(0, 12)
+    toggleCorner.Parent = toggle
+    toggle.Parent = screenGui
+
+    local panel = Instance.new("Frame")
+    panel.Size = UDim2.new(0, 360, 0.55, 0)
+    panel.Position = UDim2.new(0, 268, 1, -80)
+    panel.AnchorPoint = Vector2.new(0, 1)
+    panel.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    panel.BackgroundTransparency = 0.1
+    panel.Visible = false
+    local panelCorner = Instance.new("UICorner")
+    panelCorner.CornerRadius = UDim.new(0, 12)
+    panelCorner.Parent = panel
+    panel.Parent = screenGui
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, 0, 0, 40)
+    title.BackgroundTransparency = 1
+    title.Text = "Cauldron — fuse near it!"
+    title.TextScaled = true
+    title.Font = Enum.Font.GothamBold
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.Parent = panel
+
+    local list = Instance.new("ScrollingFrame")
+    list.Size = UDim2.new(1, -8, 1, -48)
+    list.Position = UDim2.fromOffset(4, 44)
+    list.BackgroundTransparency = 1
+    list.ScrollBarThickness = 6
+    list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    list.CanvasSize = UDim2.new()
+    list.Parent = panel
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 6)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = list
+
+    toggle.Activated:Connect(function()
+        panel.Visible = not panel.Visible
+    end)
+
+    return panel, list
+end
+
+local function rebuild(list: ScrollingFrame, snapshot: Types.ProfileSnapshot)
+    for _, child in list:GetChildren() do
+        if child:IsA("Frame") then
+            child:Destroy()
+        end
+    end
+
+    for order, recipe in Config.RECIPES do
+        local isLocked = snapshot.Rebirths < recipe.requiredRebirth
+        local inputs = if isLocked then nil else pickInputs(snapshot, recipe)
+
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
+        row.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+        row.LayoutOrder = order
+        local rowCorner = Instance.new("UICorner")
+        rowCorner.CornerRadius = UDim.new(0, 8)
+        rowCorner.Parent = row
+
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, -100, 1, 0)
+        label.Position = UDim2.fromOffset(10, 0)
+        label.BackgroundTransparency = 1
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextScaled = true
+        label.Font = Enum.Font.Gotham
+        label.TextColor3 = if isLocked then Color3.fromRGB(140, 140, 150) else Color3.fromRGB(235, 235, 235)
+        label.Text = `{recipe.name}\n{recipeText(recipe)}`
+        label.Parent = row
+
+        local fuseButton = Instance.new("TextButton")
+        fuseButton.Size = UDim2.fromOffset(80, ROW_HEIGHT - 12)
+        fuseButton.Position = UDim2.new(1, -88, 0, 6)
+        fuseButton.TextScaled = true
+        fuseButton.Font = Enum.Font.GothamBold
+        fuseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        local buttonCorner = Instance.new("UICorner")
+        buttonCorner.CornerRadius = UDim.new(0, 8)
+        buttonCorner.Parent = fuseButton
+
+        if isLocked then
+            fuseButton.Text = `♻ {recipe.requiredRebirth}`
+            fuseButton.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
+            fuseButton.Active = false
+            fuseButton.AutoButtonColor = false
+        elseif inputs == nil then
+            fuseButton.Text = "Missing"
+            fuseButton.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
+            fuseButton.Active = false
+            fuseButton.AutoButtonColor = false
+        else
+            fuseButton.Text = "Fuse"
+            fuseButton.BackgroundColor3 = Color3.fromRGB(170, 80, 230)
+            fuseButton.Activated:Connect(function()
+                Remotes.FuseRecipe:FireServer(recipe.id, inputs)
+            end)
+        end
+        fuseButton.Parent = row
+
+        row.Parent = list
+    end
+end
+
+function CauldronUI.Start()
+    local _panel, list = makeUi()
+    if ClientState.Snapshot ~= nil then
+        rebuild(list, ClientState.Snapshot :: Types.ProfileSnapshot)
+    end
+    ClientState.Changed:Connect(function(snapshot: Types.ProfileSnapshot)
+        rebuild(list, snapshot)
+    end)
+end
+
+return CauldronUI

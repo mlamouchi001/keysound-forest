@@ -28,6 +28,17 @@ Uploader un son satisfaisant unique par touche, puis remplacer l'id dans
 | key_omega | Omega Key | Legendary (fusion) | |
 | key_void | Void Key | Secret (fusion) | |
 
+## Sons UI à uploader
+
+`src/client/Notifications.luau` (`UI_SOUND_IDS`) utilise des placeholders :
+
+| Kind | Usage | Asset ID à remplir |
+|---|---|---|
+| Success | achat/dépôt/fusion réussis | |
+| Error | action refusée | |
+| Theft | vol subi / touche tombée | |
+| Info | messages neutres | |
+
 ## Developer Products à créer (Creator Dashboard → Monetization)
 
 `Config.PRODUCTS` utilise `PLACEHOLDER_PRODUCT_ID` (`0`). Créer les produits puis

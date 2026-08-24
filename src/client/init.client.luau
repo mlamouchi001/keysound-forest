@@ -9,6 +9,10 @@ local MODULE_ORDER = {
     "SoundFloor",
     "InventoryUI",
     "RebirthEffects",
+    "HUD",
+    "ShopUI",
+    "CauldronUI",
+    "Notifications",
 }
 
 type ClientModule = {
