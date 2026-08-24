@@ -9,6 +9,7 @@ local MODULE_ORDER = {
     "SoundFloor",
     "InventoryUI",
     "RebirthEffects",
+    "Melee",
     "HUD",
     "ShopUI",
     "CauldronUI",
