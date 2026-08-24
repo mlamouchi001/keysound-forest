@@ -4,7 +4,10 @@
 -- decides gameplay outcomes.
 
 local MODULE_ORDER = {
+    "ClientState",
     "Barrier",
+    "SoundFloor",
+    "InventoryUI",
 }
 
 type ClientModule = {

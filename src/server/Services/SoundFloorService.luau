@@ -1,0 +1,76 @@
+--!strict
+-- Replicates each player's "equipped sound" as a character attribute
+-- ("EquippedKeyId"). Clients play footstep sounds LOCALLY from that state —
+-- no client ever triggers a sound for another player through a remote.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local DataService = require(script.Parent.DataService)
+
+local ATTRIBUTE_NAME = "EquippedKeyId"
+local APPLY_TICK_SECONDS = 0.5
+local MAX_INSTANCE_ID_LENGTH = 64
+
+local SoundFloorService = {}
+
+-- EquipKey(instanceId: string | nil). nil unequips. Validates type, bounds and
+-- ownership: the instanceId must be in the caller's own profile.
+local function onEquipKey(player: Player, instanceId: unknown)
+    local data = DataService.GetData(player)
+    if data == nil then
+        return
+    end
+
+    if instanceId == nil then
+        data.EquippedInstanceId = nil
+    else
+        if typeof(instanceId) ~= "string" or #instanceId > MAX_INSTANCE_ID_LENGTH then
+            return
+        end
+        if data.Keys[instanceId] == nil then
+            return -- not owned (hostile or stale request)
+        end
+        data.EquippedInstanceId = instanceId
+    end
+    DataService.Replicate(player)
+end
+
+-- Reconciles the replicated attribute with the profile. Runs on a short tick so
+-- indirect changes (equipped key stolen, respawn, profile load) are picked up
+-- without coupling other services to this one.
+local function applyEquippedAttributes()
+    for _, player in Players:GetPlayers() do
+        local character = player.Character
+        if character == nil then
+            continue
+        end
+        local data = DataService.GetData(player)
+        local keyId: string? = nil
+        if data ~= nil and data.EquippedInstanceId ~= nil then
+            local keyInstance = data.Keys[data.EquippedInstanceId :: string]
+            if keyInstance ~= nil and Config.SOUNDS[keyInstance.keyId] ~= nil then
+                keyId = keyInstance.keyId
+            end
+        end
+        if character:GetAttribute(ATTRIBUTE_NAME) ~= keyId then
+            character:SetAttribute(ATTRIBUTE_NAME, keyId)
+        end
+    end
+end
+
+function SoundFloorService.Init()
+    Remotes.EquipKey.OnServerEvent:Connect(onEquipKey)
+end
+
+function SoundFloorService.Start()
+    while true do
+        task.wait(APPLY_TICK_SECONDS)
+        applyEquippedAttributes()
+    end
+end
+
+return SoundFloorService

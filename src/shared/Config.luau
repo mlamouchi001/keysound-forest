@@ -379,6 +379,8 @@ Config.BASES = {
 Config.SOUND_FLOOR = {
     StepIntervalSeconds = 0.32, -- footstep cadence at base walk speed
     MaxHearDistance = 60,
+    MinStepSpeed = 4, -- below this horizontal speed, no footsteps
+    BaseWalkSpeed = 16, -- default Roblox walk speed, scales the cadence
 }
 
 --------------------------------------------------------------------------------
