@@ -1,0 +1,115 @@
+--!strict
+-- Client-side barrier rendering:
+--  * lets the LOCAL player walk through their OWN barrier (local CanCollide
+--    change — own-character physics is client-authoritative). Server security
+--    never relies on this: theft is re-validated server-side.
+--  * shows a timer billboard above every base (closed time / cooldown),
+--    computed from replicated attributes + the synchronized server clock.
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
+local localPlayer = Players.LocalPlayer
+
+local Barrier = {}
+
+local function isOwnBase(baseModel: Model): boolean
+    return baseModel:GetAttribute("OwnerUserId") == localPlayer.UserId
+end
+
+local function applyLocalCollision(baseModel: Model)
+    local walls = baseModel:FindFirstChild("Walls")
+    if walls == nil then
+        return
+    end
+    local passThrough = isOwnBase(baseModel)
+    for _, wall in walls:GetChildren() do
+        if wall:IsA("BasePart") then
+            if passThrough then
+                wall.CanCollide = false
+                wall.LocalTransparencyModifier = 0.5
+            else
+                wall.LocalTransparencyModifier = 0
+            end
+        end
+    end
+end
+
+local function makeTimerBillboard(baseModel: Model): TextLabel
+    local lever = baseModel:WaitForChild("BarrierLever", 10)
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "BarrierTimer"
+    billboard.Size = UDim2.fromOffset(200, 50)
+    billboard.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+    billboard.AlwaysOnTop = true
+    billboard.MaxDistance = 200
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.TextStrokeTransparency = 0.4
+    label.Text = ""
+    label.Parent = billboard
+
+    if lever ~= nil then
+        billboard.Adornee = lever :: Instance
+        billboard.Parent = lever
+    end
+    return label
+end
+
+local function watchBase(baseModel: Model)
+    local label = makeTimerBillboard(baseModel)
+
+    baseModel:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
+        applyLocalCollision(baseModel)
+    end)
+    -- When the server flips wall collision, re-apply the local override
+    baseModel:GetAttributeChangedSignal("BarrierClosedUntil"):Connect(function()
+        task.defer(applyLocalCollision, baseModel)
+    end)
+    applyLocalCollision(baseModel)
+
+    task.spawn(function()
+        while baseModel.Parent ~= nil do
+            local now = Workspace:GetServerTimeNow()
+            local closedUntil = baseModel:GetAttribute("BarrierClosedUntil")
+            local cooldownUntil = baseModel:GetAttribute("BarrierCooldownUntil")
+            local ownerName = baseModel:GetAttribute("OwnerName")
+
+            if typeof(closedUntil) == "number" and now < closedUntil then
+                label.Text = `🔒 {math.ceil(closedUntil - now)}s`
+                label.TextColor3 = Color3.fromRGB(120, 200, 255)
+            elseif typeof(cooldownUntil) == "number" and now < cooldownUntil then
+                label.Text = `⏳ {math.ceil(cooldownUntil - now)}s`
+                label.TextColor3 = Color3.fromRGB(255, 200, 120)
+            elseif typeof(ownerName) == "string" then
+                label.Text = `{ownerName}'s base`
+                label.TextColor3 = Color3.fromRGB(255, 255, 255)
+            else
+                label.Text = ""
+            end
+            task.wait(0.25)
+        end
+    end)
+end
+
+function Barrier.Start()
+    local basesFolder = Workspace:WaitForChild("Bases")
+    for _, child in basesFolder:GetChildren() do
+        if child:IsA("Model") then
+            watchBase(child)
+        end
+    end
+    basesFolder.ChildAdded:Connect(function(child)
+        if child:IsA("Model") then
+            watchBase(child)
+        end
+    end)
+end
+
+return Barrier

@@ -20,12 +20,17 @@ local DataService = require(script.Parent.DataService)
 local DISTANCE_TOLERANCE = 1.5
 local FLOOR_SIZE = Vector3.new(40, 1, 40)
 local SLOT_COLUMNS = 4
+local BARRIER_HEIGHT = 14
+local BARRIER_TICK_SECONDS = 0.25
 
 export type BaseState = {
     model: Model,
     floor: Part,
     depositPad: Part,
     slotsFolder: Folder,
+    barrierLever: Part,
+    walls: { Part },
+    barrierApplied: boolean,
     owner: Player?,
     displays: { [string]: Part },
     slotOf: { [string]: number },
@@ -88,6 +93,44 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     slotsFolder.Name = "Slots"
     slotsFolder.Parent = model
 
+    local barrierLever = Instance.new("Part")
+    barrierLever.Name = "BarrierLever"
+    barrierLever.Size = Vector3.new(1, 4, 1)
+    barrierLever.Color = Color3.fromRGB(200, 60, 60)
+    barrierLever.Material = Enum.Material.Metal
+    barrierLever.Anchored = true
+    barrierLever.CFrame = cframe * CFrame.new(8, FLOOR_SIZE.Y / 2 + 2, 15)
+    barrierLever.Parent = model
+
+    -- Four force-field walls around the floor. Open = walk-through; closed =
+    -- CanCollide for everyone server-side (the owner's client lets its own
+    -- character through locally — see src/client/Barrier.luau; security never
+    -- relies on physics, theft re-checks barrier state server-side).
+    local wallsFolder = Instance.new("Folder")
+    wallsFolder.Name = "Walls"
+    wallsFolder.Parent = model
+    local walls: { Part } = {}
+    local half = FLOOR_SIZE.X / 2
+    local wallSpecs = {
+        { size = Vector3.new(FLOOR_SIZE.X + 2, BARRIER_HEIGHT, 1), offset = Vector3.new(0, 0, -half - 0.5) },
+        { size = Vector3.new(FLOOR_SIZE.X + 2, BARRIER_HEIGHT, 1), offset = Vector3.new(0, 0, half + 0.5) },
+        { size = Vector3.new(1, BARRIER_HEIGHT, FLOOR_SIZE.Z + 2), offset = Vector3.new(-half - 0.5, 0, 0) },
+        { size = Vector3.new(1, BARRIER_HEIGHT, FLOOR_SIZE.Z + 2), offset = Vector3.new(half + 0.5, 0, 0) },
+    }
+    for wallIndex, spec in wallSpecs do
+        local wall = Instance.new("Part")
+        wall.Name = `Wall_{wallIndex}`
+        wall.Size = spec.size
+        wall.Color = Color3.fromRGB(90, 170, 255)
+        wall.Material = Enum.Material.ForceField
+        wall.Anchored = true
+        wall.CanCollide = false
+        wall.Transparency = 1
+        wall.CFrame = cframe * CFrame.new(spec.offset + Vector3.new(0, BARRIER_HEIGHT / 2, 0))
+        wall.Parent = wallsFolder
+        table.insert(walls, wall)
+    end
+
     model.Parent = Workspace:FindFirstChild("Bases")
 
     return {
@@ -95,6 +138,9 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         floor = floor,
         depositPad = depositPad,
         slotsFolder = slotsFolder,
+        barrierLever = barrierLever,
+        walls = walls,
+        barrierApplied = false,
         owner = nil,
         displays = {},
         slotOf = {},
@@ -141,12 +187,49 @@ local function createBases()
 end
 
 --------------------------------------------------------------------------------
--- Barrier state (implemented in Milestone 5; theft always checks this hook)
+-- Barrier: server-authoritative close/cooldown cycle.
+-- Timestamps use Workspace:GetServerTimeNow() (synchronized clock) and live as
+-- replicated attributes on the base model so every client can render the timer.
 --------------------------------------------------------------------------------
 
 function BaseService.IsBarrierClosed(base: BaseState): boolean
     local closedUntil = base.model:GetAttribute("BarrierClosedUntil")
-    return typeof(closedUntil) == "number" and os.clock() < closedUntil
+    return typeof(closedUntil) == "number" and Workspace:GetServerTimeNow() < closedUntil
+end
+
+local function applyBarrierPhysics(base: BaseState, closed: boolean)
+    if base.barrierApplied == closed then
+        return
+    end
+    base.barrierApplied = closed
+    for _, wall in base.walls do
+        wall.CanCollide = closed
+        wall.Transparency = if closed then 0.4 else 1
+    end
+end
+
+-- Close the caller's barrier. Anti-abuse: refused while already closed and
+-- during the whole cooldown window (Config.BARRIER.Cooldown after reopening).
+local function tryCloseBarrier(player: Player)
+    local base = baseOf[player]
+    if base == nil then
+        return
+    end
+    local now = Workspace:GetServerTimeNow()
+    if BaseService.IsBarrierClosed(base) then
+        return
+    end
+    local cooldownUntil = base.model:GetAttribute("BarrierCooldownUntil")
+    if typeof(cooldownUntil) == "number" and now < cooldownUntil then
+        notify(player, "Error", `Barrier on cooldown for {math.ceil(cooldownUntil - now)}s.`)
+        return
+    end
+
+    local closedUntil = now + Config.BARRIER.CloseDuration
+    base.model:SetAttribute("BarrierClosedUntil", closedUntil)
+    base.model:SetAttribute("BarrierCooldownUntil", closedUntil + Config.BARRIER.Cooldown)
+    applyBarrierPhysics(base, true)
+    notify(player, "Success", `Barrier closed for {Config.BARRIER.CloseDuration}s!`)
 end
 
 --------------------------------------------------------------------------------
@@ -389,6 +472,8 @@ local function releaseBase(player: Player)
     base.model:SetAttribute("OwnerUserId", nil)
     base.model:SetAttribute("OwnerName", nil)
     base.model:SetAttribute("BarrierClosedUntil", nil)
+    base.model:SetAttribute("BarrierCooldownUntil", nil)
+    applyBarrierPhysics(base, false)
     base.depositPad.Color = Color3.fromRGB(90, 90, 90)
     for instanceId in base.displays do
         local part = base.displays[instanceId]
@@ -409,16 +494,32 @@ function BaseService.Init()
     createBases()
 
     for _, base in bases do
-        local prompt = Instance.new("ProximityPrompt")
-        prompt.ActionText = "Deposit key"
-        prompt.ObjectText = "Bank"
-        prompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-        prompt.RequiresLineOfSight = false
-        prompt.Parent = base.depositPad
-        prompt.Triggered:Connect(function(player: Player)
+        local depositPrompt = Instance.new("ProximityPrompt")
+        depositPrompt.ActionText = "Deposit key"
+        depositPrompt.ObjectText = "Bank"
+        depositPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+        depositPrompt.RequiresLineOfSight = false
+        depositPrompt.Parent = base.depositPad
+        depositPrompt.Triggered:Connect(function(player: Player)
             onDepositTriggered(base, player)
         end)
+
+        local leverPrompt = Instance.new("ProximityPrompt")
+        leverPrompt.ActionText = "Close barrier"
+        leverPrompt.ObjectText = "Barrier"
+        leverPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+        leverPrompt.RequiresLineOfSight = false
+        leverPrompt.Parent = base.barrierLever
+        leverPrompt.Triggered:Connect(function(player: Player)
+            -- Owner-only; full validation (cooldown, already closed) inside
+            if base.owner == player then
+                tryCloseBarrier(player)
+            end
+        end)
     end
+
+    -- CloseBarrier(): no payload. Same validation path as the lever.
+    Remotes.CloseBarrier.OnServerEvent:Connect(tryCloseBarrier)
 
     DataService.OnProfileLoaded(function(player, data)
         assignBase(player, data)
@@ -438,6 +539,17 @@ function BaseService.Init()
     end)
 end
 
-function BaseService.Start() end
+function BaseService.Start()
+    -- Reopen barriers whose closed window elapsed (attributes are pure
+    -- timestamps; physics must follow them)
+    while true do
+        task.wait(BARRIER_TICK_SECONDS)
+        for _, base in bases do
+            if base.barrierApplied and not BaseService.IsBarrierClosed(base) then
+                applyBarrierPhysics(base, false)
+            end
+        end
+    end
+end
 
 return BaseService
