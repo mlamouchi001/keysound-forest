@@ -8,6 +8,7 @@ local MODULE_ORDER = {
     "Barrier",
     "SoundFloor",
     "InventoryUI",
+    "RebirthEffects",
 }
 
 type ClientModule = {

@@ -9,6 +9,9 @@ local SERVICE_ORDER = {
     "BaseService",
     "KeySpawnService",
     "SoundFloorService",
+    "CauldronService",
+    "RebirthService",
+    "ShopService",
 }
 
 type Service = {

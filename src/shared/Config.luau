@@ -351,6 +351,10 @@ for _, recipe in Config.RECIPES do
     Config.RecipeById[recipe.id] = recipe
 end
 
+Config.CAULDRON = {
+    InteractRange = 20, -- max server-verified distance player -> cauldron for a fusion
+}
+
 --------------------------------------------------------------------------------
 -- Key spawning in the forest
 --------------------------------------------------------------------------------

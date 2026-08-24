@@ -372,6 +372,35 @@ local function countDisplays(base: BaseState): number
     return count
 end
 
+-- Reconcile the physical displays with the profile after out-of-band inventory
+-- changes (cauldron fusion consumes/creates stored keys).
+function BaseService.SyncDisplays(player: Player)
+    local base = baseOf[player]
+    if base == nil then
+        return
+    end
+    local data = DataService.GetData(player)
+    if data == nil then
+        return
+    end
+
+    local stale: { string } = {}
+    for instanceId in base.displays do
+        if data.Keys[instanceId] == nil then
+            table.insert(stale, instanceId)
+        end
+    end
+    for _, instanceId in stale do
+        removeDisplay(base, instanceId)
+    end
+
+    for instanceId, keyInstance in data.Keys do
+        if base.displays[instanceId] == nil then
+            createDisplay(base, keyInstance)
+        end
+    end
+end
+
 --------------------------------------------------------------------------------
 -- Deposit: hand -> profile
 --------------------------------------------------------------------------------
