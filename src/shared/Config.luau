@@ -361,6 +361,7 @@ Config.SPAWN = {
     ProceduralRadius = 120,
     ProceduralPointCount = 24,
     BuyPromptRange = 10,
+    UnsoldDespawnSeconds = 60, -- unsold world keys evaporate (TheRarest frees its claim)
 }
 
 --------------------------------------------------------------------------------

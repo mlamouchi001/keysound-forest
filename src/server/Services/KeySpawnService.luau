@@ -1,0 +1,225 @@
+--!strict
+-- Spawns giant keyboard keys in the forest and sells them through
+-- ProximityPrompts. All purchase validation is server-side; the prompt's
+-- distance limit is a convenience, never the authority.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
+
+local TheRarestClaim = require(script.Parent.Parent.Lib.TheRarestClaim)
+local CarryService = require(script.Parent.CarryService)
+local DataService = require(script.Parent.DataService)
+
+local DISTANCE_TOLERANCE = 1.5 -- lag allowance multiplier over the prompt range
+
+local rng = Random.new()
+local keysFolder: Folder
+local spawnPoints: { Vector3 } = {}
+
+local KeySpawnService = {}
+
+--------------------------------------------------------------------------------
+-- Spawn points: Workspace/KeySpawns parts if present, procedural ring otherwise
+--------------------------------------------------------------------------------
+
+local function collectSpawnPoints()
+    local container = Workspace:FindFirstChild("KeySpawns")
+    if container ~= nil then
+        for _, child in container:GetDescendants() do
+            if child:IsA("BasePart") then
+                table.insert(spawnPoints, child.Position + Vector3.new(0, child.Size.Y / 2 + 1, 0))
+            end
+        end
+    end
+    if #spawnPoints == 0 then
+        -- No map yet: scatter points on a ring around the world origin
+        for _ = 1, Config.SPAWN.ProceduralPointCount do
+            local angle = rng:NextNumber(0, 2 * math.pi)
+            local radius = rng:NextNumber(20, Config.SPAWN.ProceduralRadius)
+            table.insert(spawnPoints, Vector3.new(math.cos(angle) * radius, 2, math.sin(angle) * radius))
+        end
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Rarity roll
+--------------------------------------------------------------------------------
+
+local function rollRarity(): Types.RarityName
+    local total = 0
+    for _, rarity in Config.RARITIES do
+        total += rarity.dropWeight
+    end
+    local roll = rng:NextNumber(0, total)
+    local cursor = 0
+    for _, rarity in Config.RARITIES do
+        cursor += rarity.dropWeight
+        if roll <= cursor then
+            return rarity.name
+        end
+    end
+    return "Common"
+end
+
+local function pickKeyDef(rarityName: Types.RarityName): Types.KeyDef?
+    local candidates: { Types.KeyDef } = {}
+    for _, keyDef in Config.SOUNDS do
+        if keyDef.rarity == rarityName and keyDef.fusionOnly ~= true then
+            table.insert(candidates, keyDef)
+        end
+    end
+    if #candidates == 0 then
+        return nil
+    end
+    return candidates[rng:NextInteger(1, #candidates)]
+end
+
+--------------------------------------------------------------------------------
+-- Purchase (ProximityPrompt.Triggered runs on the server)
+--------------------------------------------------------------------------------
+
+local function notify(player: Player, kind: string, message: string)
+    Remotes.Notify:FireClient(player, { kind = kind, message = message })
+end
+
+local function onBuyTriggered(part: Part, player: Player)
+    -- Re-entry guard: the handler is synchronous (no yields before Sold is set),
+    -- so two prompts in the same frame cannot both pass this line.
+    if part:GetAttribute("Sold") == true or part.Parent == nil then
+        return
+    end
+
+    local data = DataService.GetData(player)
+    if data == nil then
+        notify(player, "Error", "Your data is still loading, try again in a moment.")
+        return
+    end
+
+    -- Server-side distance check with real server positions
+    local character = player.Character
+    local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+    if root == nil or not root:IsA("BasePart") then
+        return
+    end
+    if (root.Position - part.Position).Magnitude > Config.SPAWN.BuyPromptRange * DISTANCE_TOLERANCE then
+        return
+    end
+
+    if CarryService.IsCarrying(player) then
+        notify(player, "Error", "Your hands are full! Bank your key first.")
+        return
+    end
+
+    local keyId = part:GetAttribute("KeyId")
+    local price = part:GetAttribute("Price")
+    if typeof(keyId) ~= "string" or typeof(price) ~= "number" then
+        return
+    end
+
+    if data.Coins < price then
+        notify(player, "Error", `Not enough coins ({price} needed).`)
+        return
+    end
+
+    -- Commit: mark sold, deduct, hand over — all synchronous, no yields between.
+    part:SetAttribute("Sold", true)
+    data.Coins -= price
+    data.Stats.KeysBought += 1
+    if not CarryService.Give(player, keyId) then
+        -- Should not happen (checked above); refund defensively.
+        data.Coins += price
+        data.Stats.KeysBought -= 1
+        part:SetAttribute("Sold", nil)
+        return
+    end
+    part:Destroy()
+    DataService.Replicate(player)
+    notify(player, "Success", `You bought {Config.SOUNDS[keyId].name}! Bring it to your base.`)
+end
+
+--------------------------------------------------------------------------------
+-- World key creation
+--------------------------------------------------------------------------------
+
+local function spawnKey()
+    if #keysFolder:GetChildren() >= Config.SPAWN.MaxKeysInWorld then
+        return
+    end
+
+    local rarityName = rollRarity()
+    if rarityName == "TheRarest" then
+        -- Global uniqueness gate: only spawn if the atomic cross-server claim
+        -- succeeds; otherwise downgrade the roll.
+        if not TheRarestClaim.TryClaim() then
+            rarityName = "Secret"
+        end
+    end
+
+    local keyDef = pickKeyDef(rarityName)
+    if keyDef == nil then
+        return
+    end
+    local rarity = Config.RarityByName[rarityName]
+
+    local part = Instance.new("Part")
+    part.Name = keyDef.keyId
+    part.Size = Vector3.new(4, 1.5, 4)
+    part.Color = rarity.color
+    part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+    part.Anchored = true
+    part.Position = spawnPoints[rng:NextInteger(1, #spawnPoints)]
+    part:SetAttribute("KeyId", keyDef.keyId)
+    part:SetAttribute("Rarity", rarityName)
+    part:SetAttribute("Price", rarity.basePrice)
+
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.ActionText = `Buy ({rarity.basePrice})`
+    prompt.ObjectText = `{keyDef.name} [{rarityName}]`
+    prompt.MaxActivationDistance = Config.SPAWN.BuyPromptRange
+    prompt.RequiresLineOfSight = false
+    prompt.Parent = part
+
+    prompt.Triggered:Connect(function(player: Player)
+        onBuyTriggered(part, player)
+    end)
+
+    part.Parent = keysFolder
+
+    -- Unsold keys evaporate to keep the forest fresh. TheRarest frees its
+    -- global claim when it evaporates so it can spawn again elsewhere.
+    task.delay(Config.SPAWN.UnsoldDespawnSeconds, function()
+        if part.Parent ~= nil and part:GetAttribute("Sold") ~= true then
+            part:Destroy()
+            if rarityName == "TheRarest" then
+                TheRarestClaim.Release()
+            end
+        end
+    end)
+end
+
+--------------------------------------------------------------------------------
+-- Lifecycle
+--------------------------------------------------------------------------------
+
+function KeySpawnService.Init()
+    keysFolder = Instance.new("Folder")
+    keysFolder.Name = "KeysoundKeys"
+    keysFolder.Parent = Workspace
+    collectSpawnPoints()
+end
+
+function KeySpawnService.Start()
+    while true do
+        task.wait(Config.SPAWN.IntervalSeconds)
+        if #Players:GetPlayers() > 0 then
+            spawnKey()
+        end
+    end
+end
+
+return KeySpawnService

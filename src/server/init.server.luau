@@ -5,6 +5,8 @@
 
 local SERVICE_ORDER = {
     "DataService",
+    "CarryService",
+    "KeySpawnService",
 }
 
 type Service = {
