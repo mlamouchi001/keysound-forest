@@ -1,15 +1,244 @@
 --!strict
--- Player data service. Sole owner of persistence: no other module may touch
--- DataStores. Fully implemented in Milestone 2 (ProfileStore + session-locking).
+-- Player data service. SOLE owner of persistence: no other module may touch
+-- DataStores or ProfileStore. Everything goes through profile.Data in memory,
+-- ProfileStore autosaves and session-locks (one server owns a profile at a time).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
+
+local ProfileStore = require(ServerScriptService.ServerPackages.ProfileStore) :: any
+
+type ProfileData = Types.ProfileData
+type ProfileSnapshot = Types.ProfileSnapshot
+
+local CURRENT_SCHEMA_VERSION = 1
+local SNAPSHOT_REQUEST_COOLDOWN = 1 -- seconds, anti-spam for RequestSnapshot
+
+local TEMPLATE: ProfileData = {
+    SchemaVersion = CURRENT_SCHEMA_VERSION,
+    Coins = Config.ECONOMY.StartingCoins,
+    Rebirths = 0,
+    Keys = {},
+    EquippedInstanceId = nil,
+    RebirthItems = {},
+    DiscoveredRecipes = {},
+    ProcessedReceipts = {},
+    Stats = { KeysBought = 0, KeysStolen = 0, KeysLostToTheft = 0, Fusions = 0 },
+}
+
+-- Never edit a deployed migration; append a new numbered one instead.
+local MIGRATIONS: { [number]: (data: ProfileData) -> () } = {}
+
+local PlayerStore = ProfileStore.New("PlayerData", TEMPLATE)
+
+local profiles: { [Player]: any } = {}
+local loadedCallbacks: { (player: Player, data: ProfileData) -> () } = {}
+local releasedCallbacks: { (player: Player) -> () } = {}
+local lastSnapshotRequest: { [number]: number } = {}
 
 local DataService = {}
 
+--------------------------------------------------------------------------------
+-- Derived values
+--------------------------------------------------------------------------------
+
+function DataService.GetRebirthCost(data: ProfileData): number
+    return math.floor(Config.ECONOMY.RebirthCostBase * Config.ECONOMY.RebirthCostGrowth ^ data.Rebirths)
+end
+
+function DataService.GetIncomeMultiplier(data: ProfileData): number
+    return 1 + data.Rebirths * Config.ECONOMY.RebirthIncomeBonus
+end
+
+--------------------------------------------------------------------------------
+-- Access
+--------------------------------------------------------------------------------
+
+-- Returns nil while the profile session is not active; callers must treat nil
+-- as "not ready" and refuse the action.
+function DataService.GetData(player: Player): ProfileData?
+    local profile = profiles[player]
+    if profile ~= nil then
+        return profile.Data :: ProfileData
+    end
+    return nil
+end
+
+function DataService.IsSessionActive(player: Player): boolean
+    return profiles[player] ~= nil
+end
+
+function DataService.OnProfileLoaded(callback: (player: Player, data: ProfileData) -> ())
+    table.insert(loadedCallbacks, callback)
+end
+
+function DataService.OnProfileReleased(callback: (player: Player) -> ())
+    table.insert(releasedCallbacks, callback)
+end
+
+--------------------------------------------------------------------------------
+-- Replication (read-only snapshot for the owning client)
+--------------------------------------------------------------------------------
+
+local function buildSnapshot(data: ProfileData): ProfileSnapshot
+    local keys: { Types.KeyInstance } = {}
+    for _, keyInstance in data.Keys do
+        table.insert(keys, keyInstance)
+    end
+    table.sort(keys, function(a, b)
+        return a.obtainedAt < b.obtainedAt
+    end)
+
+    local items: { string } = {}
+    for itemId in data.RebirthItems do
+        table.insert(items, itemId)
+    end
+    table.sort(items)
+
+    local recipes: { string } = {}
+    for recipeId in data.DiscoveredRecipes do
+        table.insert(recipes, recipeId)
+    end
+    table.sort(recipes)
+
+    return {
+        Coins = data.Coins,
+        Rebirths = data.Rebirths,
+        RebirthCost = DataService.GetRebirthCost(data),
+        IncomeMultiplier = DataService.GetIncomeMultiplier(data),
+        EquippedInstanceId = data.EquippedInstanceId,
+        Keys = keys,
+        RebirthItems = items,
+        DiscoveredRecipes = recipes,
+    }
+end
+
+-- Call after every server-side mutation of profile.Data so the UI stays fresh.
+function DataService.Replicate(player: Player)
+    local data = DataService.GetData(player)
+    if data ~= nil then
+        Remotes.ProfileChanged:FireClient(player, buildSnapshot(data))
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Session lifecycle
+--------------------------------------------------------------------------------
+
+local function runMigrations(data: ProfileData)
+    while data.SchemaVersion < CURRENT_SCHEMA_VERSION do
+        local migrate = MIGRATIONS[data.SchemaVersion]
+        if migrate == nil then
+            error(`[DataService] Missing migration from schema v{data.SchemaVersion}`)
+        end
+        migrate(data)
+        data.SchemaVersion += 1
+    end
+end
+
+local function onPlayerAdded(player: Player)
+    local profile = PlayerStore:StartSessionAsync(`Player_{player.UserId}`, {
+        Cancel = function()
+            return player.Parent ~= Players
+        end,
+    })
+
+    if profile == nil then
+        -- Session locked by another server or DataStores unavailable
+        player:Kick("Your data is locked by another session. Please rejoin in a moment.")
+        return
+    end
+
+    profile:AddUserId(player.UserId) -- GDPR compliance
+    profile:Reconcile() -- fill in missing template fields
+    runMigrations(profile.Data :: ProfileData)
+
+    profile.OnSessionEnd:Connect(function()
+        profiles[player] = nil
+        for _, callback in releasedCallbacks do
+            task.spawn(callback, player)
+        end
+        player:Kick("Your data session ended. Please rejoin.")
+    end)
+
+    if player.Parent ~= Players then
+        profile:EndSession()
+        return
+    end
+
+    profiles[player] = profile
+    for _, callback in loadedCallbacks do
+        task.spawn(callback, player, profile.Data :: ProfileData)
+    end
+    DataService.Replicate(player)
+end
+
+local function onPlayerRemoving(player: Player)
+    lastSnapshotRequest[player.UserId] = nil
+    local profile = profiles[player]
+    if profile ~= nil then
+        profile:EndSession()
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Passive income: every stored key generates coins per tick
+--------------------------------------------------------------------------------
+
+local function incomeTick()
+    for player, profile in profiles do
+        local data = profile.Data :: ProfileData
+        local perSecond = 0
+        for _, keyInstance in data.Keys do
+            local keyDef = Config.SOUNDS[keyInstance.keyId]
+            if keyDef ~= nil then
+                local rarity = Config.RarityByName[keyDef.rarity]
+                perSecond += Config.ECONOMY.IncomePerSecBase * rarity.valueMultiplier
+            end
+        end
+        if perSecond > 0 then
+            local earned = perSecond * Config.ECONOMY.IncomeTickSeconds * DataService.GetIncomeMultiplier(data)
+            data.Coins += math.floor(earned)
+            DataService.Replicate(player)
+        end
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Lifecycle
+--------------------------------------------------------------------------------
+
 function DataService.Init()
-    print("[DataService] Init")
+    Players.PlayerAdded:Connect(function(player)
+        task.spawn(onPlayerAdded, player)
+    end)
+    Players.PlayerRemoving:Connect(onPlayerRemoving)
+    for _, player in Players:GetPlayers() do
+        task.spawn(onPlayerAdded, player)
+    end
+
+    -- RequestSnapshot(): no payload. Rate-limited; only re-fires the caller's own snapshot.
+    Remotes.RequestSnapshot.OnServerEvent:Connect(function(player)
+        local now = os.clock()
+        local last = lastSnapshotRequest[player.UserId]
+        if last ~= nil and now - last < SNAPSHOT_REQUEST_COOLDOWN then
+            return
+        end
+        lastSnapshotRequest[player.UserId] = now
+        DataService.Replicate(player)
+    end)
 end
 
 function DataService.Start()
-    print("[DataService] Start")
+    while true do
+        task.wait(Config.ECONOMY.IncomeTickSeconds)
+        incomeTick()
+    end
 end
 
 return DataService
