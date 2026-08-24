@@ -12,6 +12,7 @@ local SERVICE_ORDER = {
     "CauldronService",
     "RebirthService",
     "ShopService",
+    "MonetizationService",
 }
 
 type Service = {

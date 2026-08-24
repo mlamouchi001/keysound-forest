@@ -73,6 +73,15 @@ function DataService.IsSessionActive(player: Player): boolean
     return profiles[player] ~= nil
 end
 
+-- Schedule an immediate ProfileStore save. Used by MonetizationService so a
+-- Robux purchase is persisted before PurchaseGranted is returned.
+function DataService.ForceSave(player: Player)
+    local profile = profiles[player]
+    if profile ~= nil then
+        profile:Save()
+    end
+end
+
 function DataService.OnProfileLoaded(callback: (player: Player, data: ProfileData) -> ())
     table.insert(loadedCallbacks, callback)
 end

@@ -49,3 +49,16 @@ reporter leurs ids :
 | coins_small | +1 000 coins | |
 | coins_medium | +6 000 coins | |
 | coins_large | +15 000 coins | |
+
+Procédure :
+1. Creator Dashboard → ton expérience → **Monetization → Developer Products** →
+   créer les 3 produits (prix Robux au choix).
+2. Copier chaque Product ID dans `Config.PRODUCTS` (`productId`).
+3. Le `ProcessReceipt` de `MonetizationService` est idempotent : tant que les ids
+   sont des placeholders, les achats restent en `NotProcessedYet` (rien n'est
+   perdu, Roblox re-livre les reçus une fois les ids remplis).
+4. Côté client, déclencher un achat avec
+   `MarketplaceService:PromptProductPurchase(player, productId)` (bouton boutique
+   à ajouter — pas encore branché dans l'UI du MVP).
+5. Game Passes éventuels (VIP, etc.) : à créer au même endroit, puis gérer via
+   `MarketplaceService.PromptGamePassPurchaseFinished` (non inclus dans le MVP).
