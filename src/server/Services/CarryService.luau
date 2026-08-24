@@ -1,13 +1,16 @@
 --!strict
 -- Owns the "key in hand" state. A carried key lives ONLY in this server-side
 -- registry (never in the profile) until it is banked in a base — that is the
--- anti-duplication invariant. Milestone 4 adds hits, drops, pickups and theft.
+-- anti-duplication invariant. While carried, a key is vulnerable: a valid melee
+-- hit (or sniper shot, Milestone 7) makes it fall, and anyone can pick it up.
 
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local TheRarestClaim = require(script.Parent.Parent.Lib.TheRarestClaim)
@@ -18,9 +21,26 @@ export type CarriedKey = {
     tool: Tool,
 }
 
+local DISTANCE_TOLERANCE = 1.5 -- lag allowance over prompt/hit ranges
+
 local carried: { [Player]: CarriedKey } = {}
+local meleeLastUse: { [number]: number } = {}
+local droppedFolder: Folder
 
 local CarryService = {}
+
+local function notify(player: Player, kind: string, message: string)
+    Remotes.Notify:FireClient(player, { kind = kind, message = message })
+end
+
+local function getRoot(player: Player): BasePart?
+    local character = player.Character
+    local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+    if root ~= nil and root:IsA("BasePart") then
+        return root
+    end
+    return nil
+end
 
 --------------------------------------------------------------------------------
 -- Tool building
@@ -60,8 +80,8 @@ function CarryService.PeekCarried(player: Player): CarriedKey?
 end
 
 -- Put a key in the player's hand. instanceId is generated here for brand-new
--- keys (forest purchase) or passed through for keys taken out of a base (theft).
--- Returns false if the player's hands are full.
+-- keys (forest purchase) or passed through for keys taken out of a base (theft)
+-- and floor pickups. Returns false if the player's hands are full.
 function CarryService.Give(player: Player, keyId: string, existingInstanceId: string?): boolean
     if carried[player] ~= nil then
         return false -- Config.CARRY.MaxCarried == 1
@@ -100,11 +120,168 @@ function CarryService.TakeCarried(player: Player): CarriedKey?
 end
 
 --------------------------------------------------------------------------------
+-- Dropped keys on the ground
+--------------------------------------------------------------------------------
+
+local function onPickupTriggered(part: Part, player: Player)
+    -- Synchronous re-entry guard: two same-frame pickups cannot both pass.
+    if part:GetAttribute("Claimed") == true or part.Parent == nil then
+        return
+    end
+    local root = getRoot(player)
+    if root == nil then
+        return
+    end
+    if (root.Position - part.Position).Magnitude > Config.CARRY.PickupPromptRange * DISTANCE_TOLERANCE then
+        return
+    end
+    if carried[player] ~= nil then
+        notify(player, "Error", "Your hands are full!")
+        return
+    end
+
+    local keyId = part:GetAttribute("KeyId")
+    local instanceId = part:GetAttribute("InstanceId")
+    if typeof(keyId) ~= "string" or typeof(instanceId) ~= "string" then
+        return
+    end
+
+    part:SetAttribute("Claimed", true)
+    if CarryService.Give(player, keyId, instanceId) then
+        part:Destroy()
+        notify(player, "Success", `You picked up {Config.SOUNDS[keyId].name}!`)
+    else
+        part:SetAttribute("Claimed", nil)
+    end
+end
+
+local function spawnDroppedKey(entry: CarriedKey, position: Vector3)
+    local keyDef = Config.SOUNDS[entry.keyId]
+    local rarity = Config.RarityByName[keyDef.rarity]
+
+    local part = Instance.new("Part")
+    part.Name = entry.keyId
+    part.Size = Vector3.new(2, 0.8, 2)
+    part.Color = rarity.color
+    part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+    part.Anchored = true
+    part.Position = position + Vector3.new(0, 1, 0)
+    part:SetAttribute("KeyId", entry.keyId)
+    part:SetAttribute("InstanceId", entry.instanceId)
+    part:SetAttribute("Rarity", keyDef.rarity)
+
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.ActionText = "Pick up"
+    prompt.ObjectText = keyDef.name
+    prompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+    prompt.RequiresLineOfSight = false
+    prompt.Enabled = false -- brief grace period so a hit is not instantly undone
+    prompt.Parent = part
+    prompt.Triggered:Connect(function(player: Player)
+        onPickupTriggered(part, player)
+    end)
+
+    part.Parent = droppedFolder
+
+    task.delay(Config.CARRY.DropPickupDelay, function()
+        if prompt.Parent ~= nil then
+            prompt.Enabled = true
+        end
+    end)
+
+    -- Dropped keys evaporate; TheRarest frees its global claim when destroyed.
+    task.delay(Config.CARRY.DroppedDespawnSeconds, function()
+        if part.Parent ~= nil and part:GetAttribute("Claimed") ~= true then
+            part:Destroy()
+            if entry.keyId == "key_therarest" then
+                TheRarestClaim.Release()
+            end
+        end
+    end)
+end
+
+-- Force the player's carried key onto the ground (melee/sniper hit, death).
+-- The drop position is the SERVER-side character position, never client input.
+function CarryService.ForceDrop(victim: Player): boolean
+    local entry = CarryService.TakeCarried(victim)
+    if entry == nil then
+        return false
+    end
+    local root = getRoot(victim)
+    local position = if root then root.Position else Vector3.zero
+    spawnDroppedKey(entry, position)
+    notify(victim, "Theft", `You dropped {Config.SOUNDS[entry.keyId].name}!`)
+    return true
+end
+
+--------------------------------------------------------------------------------
+-- Melee hits
+--------------------------------------------------------------------------------
+
+-- MeleeHit(): no payload. The server picks the nearest carrying player within
+-- Config.MELEE.Range of the attacker's SERVER position. Per-player cooldown.
+local function onMeleeHit(attacker: Player)
+    local now = os.clock()
+    local last = meleeLastUse[attacker.UserId]
+    if last ~= nil and now - last < Config.MELEE.Cooldown then
+        return
+    end
+    meleeLastUse[attacker.UserId] = now
+
+    local attackerRoot = getRoot(attacker)
+    if attackerRoot == nil then
+        return
+    end
+
+    local bestVictim: Player? = nil
+    local bestDistance = Config.MELEE.Range
+    for victim, _ in carried do
+        if victim ~= attacker then
+            local victimRoot = getRoot(victim)
+            if victimRoot ~= nil then
+                local distance = (victimRoot.Position - attackerRoot.Position).Magnitude
+                if distance <= bestDistance then
+                    bestDistance = distance
+                    bestVictim = victim
+                end
+            end
+        end
+    end
+
+    if bestVictim ~= nil then
+        CarryService.ForceDrop(bestVictim)
+        notify(attacker, "Success", `You knocked the key out of {bestVictim.DisplayName}'s hands!`)
+    end
+end
+
+--------------------------------------------------------------------------------
 -- Lifecycle
 --------------------------------------------------------------------------------
 
+local function watchCharacter(player: Player, character: Model)
+    local humanoid = character:WaitForChild("Humanoid", 10)
+    if humanoid ~= nil and humanoid:IsA("Humanoid") then
+        humanoid.Died:Connect(function()
+            CarryService.ForceDrop(player)
+        end)
+    end
+end
+
 function CarryService.Init()
+    droppedFolder = Instance.new("Folder")
+    droppedFolder.Name = "DroppedKeys"
+    droppedFolder.Parent = Workspace
+
+    Remotes.MeleeHit.OnServerEvent:Connect(onMeleeHit)
+
+    Players.PlayerAdded:Connect(function(player)
+        player.CharacterAdded:Connect(function(character)
+            task.spawn(watchCharacter, player, character)
+        end)
+    end)
+
     Players.PlayerRemoving:Connect(function(player)
+        meleeLastUse[player.UserId] = nil
         local entry = carried[player]
         if entry == nil then
             return
