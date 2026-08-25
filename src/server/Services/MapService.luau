@@ -57,27 +57,87 @@ local function pickSpot(rng: Random): Vector3?
     return nil
 end
 
-local function buildTree(rng: Random, position: Vector3, parent: Instance)
-    local trunkHeight = rng:NextNumber(8, 16)
-    local trunkWidth = rng:NextNumber(1.5, 3)
+-- Tall broadleaf tree: cylindrical trunk + an irregular canopy made of several
+-- overlapping foliage balls (low-poly but organic-looking)
+local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance)
+    local trunkHeight = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight)
+    local trunkWidth = trunkHeight * rng:NextNumber(0.09, 0.13)
+    local lean = rng:NextNumber(-0.06, 0.06)
+
     makePart({
         Name = "Trunk",
-        Size = Vector3.new(trunkWidth, trunkHeight, trunkWidth),
-        CFrame = CFrame.new(position + Vector3.new(0, trunkHeight / 2, 0)),
+        Shape = Enum.PartType.Cylinder,
+        Size = Vector3.new(trunkHeight, trunkWidth, trunkWidth),
+        -- Cylinders lie along X: stand the trunk up, with a slight lean
+        CFrame = CFrame.new(position + Vector3.new(0, trunkHeight / 2, 0))
+            * CFrame.Angles(lean, rng:NextNumber(0, math.pi), math.pi / 2 + lean),
         Color = TRUNK_COLOR,
         Material = Enum.Material.Wood,
     }, parent)
 
-    local crownSize = rng:NextNumber(7, 13)
+    local canopyCenter = position + Vector3.new(0, trunkHeight, 0)
+    local canopySize = trunkHeight * rng:NextNumber(0.55, 0.75)
+    local blobCount = rng:NextInteger(3, 5)
+    for blob = 1, blobCount do
+        local blobSize = canopySize * rng:NextNumber(0.6, if blob == 1 then 1 else 0.85)
+        local offset = if blob == 1
+            then Vector3.zero
+            else Vector3.new(
+                rng:NextNumber(-canopySize / 2, canopySize / 2),
+                rng:NextNumber(-canopySize / 5, canopySize / 3),
+                rng:NextNumber(-canopySize / 2, canopySize / 2)
+            )
+        makePart({
+            Name = "Leaves",
+            Shape = Enum.PartType.Ball,
+            Size = Vector3.new(blobSize, blobSize * rng:NextNumber(0.8, 1), blobSize),
+            CFrame = CFrame.new(canopyCenter + offset),
+            Color = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)],
+            Material = Enum.Material.Grass,
+            CanCollide = false,
+        }, parent)
+    end
+end
+
+-- Conifer: taller thin trunk + 3-4 stacked, shrinking foliage layers
+local function buildConifer(rng: Random, position: Vector3, parent: Instance)
+    local trunkHeight = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight) * 1.1
+    local trunkWidth = trunkHeight * 0.07
+
     makePart({
-        Name = "Leaves",
-        Shape = Enum.PartType.Ball,
-        Size = Vector3.new(crownSize, crownSize, crownSize),
-        CFrame = CFrame.new(position + Vector3.new(0, trunkHeight + crownSize / 3, 0)),
-        Color = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)],
-        Material = Enum.Material.Grass,
-        CanCollide = false,
+        Name = "Trunk",
+        Shape = Enum.PartType.Cylinder,
+        Size = Vector3.new(trunkHeight, trunkWidth, trunkWidth),
+        CFrame = CFrame.new(position + Vector3.new(0, trunkHeight / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+        Color = TRUNK_COLOR,
+        Material = Enum.Material.Wood,
     }, parent)
+
+    local layers = rng:NextInteger(3, 4)
+    local layerBottom = trunkHeight * 0.4
+    local layerSpan = trunkHeight * 0.75
+    local darkGreen = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)]
+    for layer = 1, layers do
+        local t = (layer - 1) / layers
+        local width = trunkHeight * 0.5 * (1 - t * 0.65)
+        makePart({
+            Name = "Needles",
+            Shape = Enum.PartType.Ball,
+            Size = Vector3.new(width, width * 0.55, width),
+            CFrame = CFrame.new(position + Vector3.new(0, layerBottom + layerSpan * t, 0)),
+            Color = darkGreen,
+            Material = Enum.Material.Grass,
+            CanCollide = false,
+        }, parent)
+    end
+end
+
+local function buildTree(rng: Random, position: Vector3, parent: Instance)
+    if rng:NextNumber() < 0.45 then
+        buildConifer(rng, position, parent)
+    else
+        buildBroadleaf(rng, position, parent)
+    end
 end
 
 local function buildRock(rng: Random, position: Vector3, parent: Instance)

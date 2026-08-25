@@ -50,11 +50,25 @@ end
 -- Rarity roll
 --------------------------------------------------------------------------------
 
-local function rollRarity(): Types.RarityName
+local function totalDropWeight(): number
     local total = 0
     for _, rarity in Config.RARITIES do
         total += rarity.dropWeight
     end
+    return total
+end
+
+-- Spawn chance of a rarity as a display percentage (e.g. 57.9, 0.21)
+local function rarityPercent(rarityName: Types.RarityName): string
+    local percent = Config.RarityByName[rarityName].dropWeight / totalDropWeight() * 100
+    if percent >= 1 then
+        return string.format("%.1f%%", percent)
+    end
+    return string.format("%.2f%%", percent)
+end
+
+local function rollRarity(): Types.RarityName
+    local total = totalDropWeight()
     local roll = rng:NextNumber(0, total)
     local cursor = 0
     for _, rarity in Config.RARITIES do
@@ -183,6 +197,23 @@ local function spawnKey()
     prompt.MaxActivationDistance = Config.SPAWN.BuyPromptRange
     prompt.RequiresLineOfSight = false
     prompt.Parent = part
+
+    -- Floating label: name, rarity with its spawn chance, and price
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "KeyLabel"
+    billboard.Size = UDim2.fromOffset(190, 52)
+    billboard.StudsOffsetWorldSpace = Vector3.new(0, 3.5, 0)
+    billboard.MaxDistance = 90
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.TextColor3 = rarity.color
+    label.TextStrokeTransparency = 0.3
+    label.Text = `{keyDef.name}\n{rarityName} · {rarityPercent(rarityName)} · 💰{rarity.basePrice}`
+    label.Parent = billboard
+    billboard.Parent = part
 
     prompt.Triggered:Connect(function(player: Player)
         onBuyTriggered(part, player)

@@ -29,6 +29,7 @@ export type BaseState = {
     depositPad: Part,
     slotsFolder: Folder,
     barrierLever: Part,
+    soundStation: Part,
     walls: { Part },
     barrierApplied: boolean,
     owner: Player?,
@@ -58,6 +59,27 @@ end
 --------------------------------------------------------------------------------
 -- Base geometry
 --------------------------------------------------------------------------------
+
+-- Floating in-world sign so base furniture is readable from afar
+local function makeSign(part: Part, text: string, color: Color3)
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "Sign"
+    billboard.Size = UDim2.fromOffset(170, 40)
+    billboard.StudsOffsetWorldSpace = Vector3.new(0, 3.5, 0)
+    billboard.MaxDistance = 120
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.TextColor3 = color
+    label.TextStrokeTransparency = 0.4
+    label.Text = text
+    label.Parent = billboard
+
+    billboard.Parent = part
+end
 
 local function slotCFrame(base: BaseState, slotIndex: number): CFrame
     local column = (slotIndex - 1) % SLOT_COLUMNS
@@ -102,6 +124,20 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     barrierLever.CFrame = cframe * CFrame.new(8, FLOOR_SIZE.Y / 2 + 2, 15)
     barrierLever.Parent = model
 
+    -- Jukebox: cycles the owner's equipped walking sound through their keys
+    local soundStation = Instance.new("Part")
+    soundStation.Name = "SoundStation"
+    soundStation.Size = Vector3.new(3, 3, 3)
+    soundStation.Color = Color3.fromRGB(80, 120, 220)
+    soundStation.Material = Enum.Material.Neon
+    soundStation.Anchored = true
+    soundStation.CFrame = cframe * CFrame.new(-8, FLOOR_SIZE.Y / 2 + 1.5, 15)
+    soundStation.Parent = model
+
+    makeSign(depositPad, "💰 DEPOSIT", Color3.fromRGB(120, 230, 150))
+    makeSign(barrierLever, "🛡 BARRIER", Color3.fromRGB(255, 120, 120))
+    makeSign(soundStation, "🎵 SOUND", Color3.fromRGB(140, 180, 255))
+
     -- Four force-field walls around the floor. Open = walk-through; closed =
     -- CanCollide for everyone server-side (the owner's client lets its own
     -- character through locally — see src/client/Barrier.luau; security never
@@ -139,6 +175,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         depositPad = depositPad,
         slotsFolder = slotsFolder,
         barrierLever = barrierLever,
+        soundStation = soundStation,
         walls = walls,
         barrierApplied = false,
         owner = nil,
@@ -468,6 +505,49 @@ local function onDepositTriggered(base: BaseState, player: Player)
 end
 
 --------------------------------------------------------------------------------
+-- Sound station: cycle the equipped walking sound through the stored keys.
+-- Owner only; SoundFloorService's reconcile loop replicates the change.
+--------------------------------------------------------------------------------
+
+local function onSoundStationTriggered(base: BaseState, player: Player)
+    if base.owner ~= player then
+        notify(player, "Error", "This is not your base!")
+        return
+    end
+    local data = DataService.GetData(player)
+    if data == nil then
+        return
+    end
+
+    local keys: { Types.KeyInstance } = {}
+    for _, keyInstance in data.Keys do
+        table.insert(keys, keyInstance)
+    end
+    if #keys == 0 then
+        notify(player, "Info", "Bank a key first to equip its sound!")
+        return
+    end
+    table.sort(keys, function(a, b)
+        return a.obtainedAt < b.obtainedAt
+    end)
+
+    local currentIndex = 0
+    for index, keyInstance in keys do
+        if keyInstance.instanceId == data.EquippedInstanceId then
+            currentIndex = index
+            break
+        end
+    end
+    local nextKey = keys[currentIndex % #keys + 1]
+    data.EquippedInstanceId = nextKey.instanceId
+    DataService.Replicate(player)
+
+    local keyDef = Config.SOUNDS[nextKey.keyId]
+    local keyName = if keyDef then keyDef.name else nextKey.keyId
+    notify(player, "Success", `Now walking on: {keyName} 🎵`)
+end
+
+--------------------------------------------------------------------------------
 -- Assignment
 --------------------------------------------------------------------------------
 
@@ -567,6 +647,16 @@ function BaseService.Init()
             if base.owner == player then
                 tryCloseBarrier(player)
             end
+        end)
+
+        local soundPrompt = Instance.new("ProximityPrompt")
+        soundPrompt.ActionText = "Change sound"
+        soundPrompt.ObjectText = "Jukebox"
+        soundPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+        soundPrompt.RequiresLineOfSight = false
+        soundPrompt.Parent = base.soundStation
+        soundPrompt.Triggered:Connect(function(player: Player)
+            onSoundStationTriggered(base, player)
         end)
     end
 

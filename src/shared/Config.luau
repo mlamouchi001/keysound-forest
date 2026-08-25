@@ -371,9 +371,11 @@ Config.SOUND_FLOOR = {
 --------------------------------------------------------------------------------
 Config.MAP = {
     Seed = 1337, -- deterministic decor layout
-    TreeCount = 70,
-    RockCount = 24,
-    DecorKeyCount = 10, -- giant half-buried decorative keycaps
+    TreeCount = 220,
+    TreeMinHeight = 16, -- trunk height range (studs)
+    TreeMaxHeight = 40,
+    RockCount = 40,
+    DecorKeyCount = 12, -- giant half-buried decorative keycaps
     InnerRadius = 25, -- keep the cauldron clearing open
     OuterRadius = 185, -- stay inside the base ring
     BaseClearance = 32, -- no decor closer than this to a base center
