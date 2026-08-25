@@ -19,16 +19,20 @@ end
 
 -- The owner walks through their own barrier DOOR (local physics only); the
 -- solid enclosure walls stay solid for everyone — you enter through the gate.
+-- The owner also sees their own lasers faded, signalling they can pass.
 local function applyLocalCollision(baseModel: Model)
     local door = baseModel:FindFirstChild("BarrierDoor")
-    if door == nil or not door:IsA("BasePart") then
-        return
-    end
-    if isOwnBase(baseModel) then
+    local own = isOwnBase(baseModel)
+    if door ~= nil and door:IsA("BasePart") and own then
         door.CanCollide = false
-        door.LocalTransparencyModifier = 0.5
-    else
-        door.LocalTransparencyModifier = 0
+    end
+    local lasersFolder = baseModel:FindFirstChild("Lasers")
+    if lasersFolder ~= nil then
+        for _, laser in lasersFolder:GetChildren() do
+            if laser:IsA("BasePart") then
+                laser.LocalTransparencyModifier = if own then 0.6 else 0
+            end
+        end
     end
 end
 

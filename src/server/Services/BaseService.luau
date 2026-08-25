@@ -35,6 +35,7 @@ export type BaseState = {
     soundStation: Part,
     beacon: Part,
     walls: { Part },
+    lasers: { Part },
     barrierApplied: boolean,
     owner: Player?,
     displays: { [string]: Part },
@@ -169,20 +170,40 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     signAnchor.CFrame = cframe * CFrame.new(0, floorTop + WALL_HEIGHT + 6, -halfZ)
     signAnchor.Parent = model
 
-    -- Energy barrier DOOR covering the gate. Open = invisible walk-through;
-    -- closed = CanCollide for everyone server-side (the owner's client lets its
-    -- own character through locally — see src/client/Barrier.luau; security
-    -- never relies on physics, theft re-checks barrier state server-side).
+    -- Barrier DOOR covering the gate: an always-invisible collision panel plus
+    -- a row of vertical red LASER bars (visible only while locked). Open =
+    -- walk-through; closed = CanCollide for everyone server-side (the owner's
+    -- client lets its own character through locally — see
+    -- src/client/Barrier.luau; security never relies on physics, theft
+    -- re-checks barrier state server-side).
     local barrierDoor = Instance.new("Part")
     barrierDoor.Name = "BarrierDoor"
     barrierDoor.Size = Vector3.new(GATE_WIDTH, WALL_HEIGHT, 1)
-    barrierDoor.Color = Color3.fromRGB(90, 170, 255)
-    barrierDoor.Material = Enum.Material.ForceField
     barrierDoor.Anchored = true
     barrierDoor.CanCollide = false
     barrierDoor.Transparency = 1
     barrierDoor.CFrame = cframe * CFrame.new(0, wallY, -halfZ - WALL_THICKNESS / 2)
     barrierDoor.Parent = model
+
+    local lasersFolder = Instance.new("Folder")
+    lasersFolder.Name = "Lasers"
+    lasersFolder.Parent = model
+    local lasers: { Part } = {}
+    local laserCount = 7
+    for laserIndex = 1, laserCount do
+        local x = -GATE_WIDTH / 2 + laserIndex * GATE_WIDTH / (laserCount + 1)
+        local laser = Instance.new("Part")
+        laser.Name = `Laser_{laserIndex}`
+        laser.Size = Vector3.new(0.45, WALL_HEIGHT - 0.5, 0.45)
+        laser.Color = Color3.fromRGB(255, 60, 60)
+        laser.Material = Enum.Material.Neon
+        laser.Anchored = true
+        laser.CanCollide = false
+        laser.Transparency = 1
+        laser.CFrame = cframe * CFrame.new(x, wallY, -halfZ - WALL_THICKNESS / 2)
+        laser.Parent = lasersFolder
+        table.insert(lasers, laser)
+    end
 
     local depositPad = Instance.new("Part")
     depositPad.Name = "DepositPad"
@@ -197,14 +218,17 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     slotsFolder.Name = "Slots"
     slotsFolder.Parent = model
 
-    -- Barrier lever just inside the gate
+    -- Floating red LOCK button in the central walkway (Steal-a-Brainrot style):
+    -- the owner slams it to close the barrier behind an intruder
     local barrierLever = Instance.new("Part")
     barrierLever.Name = "BarrierLever"
-    barrierLever.Size = Vector3.new(1, 4, 1)
-    barrierLever.Color = Color3.fromRGB(200, 60, 60)
-    barrierLever.Material = Enum.Material.Metal
+    barrierLever.Shape = Enum.PartType.Ball
+    barrierLever.Size = Vector3.new(2.5, 2.5, 2.5)
+    barrierLever.Color = Color3.fromRGB(230, 50, 50)
+    barrierLever.Material = Enum.Material.Neon
     barrierLever.Anchored = true
-    barrierLever.CFrame = cframe * CFrame.new(10, floorTop + 2, -halfZ + 5)
+    barrierLever.CanCollide = false
+    barrierLever.CFrame = cframe * CFrame.new(0, floorTop + 4, -8)
     barrierLever.Parent = model
 
     -- Jukebox: cycles the owner's equipped walking sound through their keys
@@ -218,7 +242,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     soundStation.Parent = model
 
     makeSign(depositPad, "💰 DEPOSIT", Color3.fromRGB(120, 230, 150))
-    makeSign(barrierLever, "🛡 BARRIER", Color3.fromRGB(255, 120, 120))
+    makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
     makeSign(soundStation, "🎵 SOUND", Color3.fromRGB(140, 180, 255))
 
     -- Tall light beacon so every base is visible from anywhere in the forest.
@@ -245,6 +269,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         soundStation = soundStation,
         beacon = beacon,
         walls = { barrierDoor },
+        lasers = lasers,
         barrierApplied = false,
         owner = nil,
         displays = {},
@@ -308,8 +333,10 @@ local function applyBarrierPhysics(base: BaseState, closed: boolean)
     end
     base.barrierApplied = closed
     for _, wall in base.walls do
-        wall.CanCollide = closed
-        wall.Transparency = if closed then 0.4 else 1
+        wall.CanCollide = closed -- invisible collision panel
+    end
+    for _, laser in base.lasers do
+        laser.Transparency = if closed then 0.05 else 1
     end
 end
 
@@ -735,8 +762,8 @@ function BaseService.Init()
         end)
 
         local leverPrompt = Instance.new("ProximityPrompt")
-        leverPrompt.ActionText = "Close barrier"
-        leverPrompt.ObjectText = "Barrier"
+        leverPrompt.ActionText = "Lock base"
+        leverPrompt.ObjectText = "Lock"
         leverPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
         leverPrompt.RequiresLineOfSight = false
         leverPrompt.Parent = base.barrierLever
