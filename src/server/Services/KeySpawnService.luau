@@ -41,7 +41,7 @@ local function collectSpawnPoints()
         for _ = 1, Config.SPAWN.ProceduralPointCount do
             local angle = rng:NextNumber(0, 2 * math.pi)
             local radius = rng:NextNumber(20, Config.SPAWN.ProceduralRadius)
-            table.insert(spawnPoints, Vector3.new(math.cos(angle) * radius, 1.4, math.sin(angle) * radius))
+            table.insert(spawnPoints, Vector3.new(math.cos(angle) * radius, 2, math.sin(angle) * radius))
         end
     end
 end
@@ -180,42 +180,16 @@ local function spawnKey()
     end
     local rarity = Config.RarityByName[rarityName]
 
-    -- Realistic keycap: a wider dark base plus a beveled top cap stamped with
-    -- a RANDOM letter (purely cosmetic — keys are named after their sound)
     local part = Instance.new("Part")
     part.Name = keyDef.keyId
-    part.Size = Vector3.new(4.4, 1, 4.4)
-    part.Color = rarity.color:Lerp(Color3.new(0, 0, 0), 0.35)
-    part.Material = Enum.Material.SmoothPlastic
+    part.Size = Vector3.new(4, 1.5, 4)
+    part.Color = rarity.color
+    part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
     part.Anchored = true
     part.Position = spawnPoints[rng:NextInteger(1, #spawnPoints)]
     part:SetAttribute("KeyId", keyDef.keyId)
     part:SetAttribute("Rarity", rarityName)
     part:SetAttribute("Price", rarity.basePrice)
-
-    local cap = Instance.new("Part")
-    cap.Name = "Cap"
-    cap.Size = Vector3.new(3.5, 0.9, 3.5)
-    cap.Color = rarity.color
-    cap.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-    cap.Anchored = true
-    cap.CanCollide = false
-    cap.CFrame = part.CFrame * CFrame.new(0, 0.95, 0)
-    cap.Parent = part
-
-    local luminance = rarity.color.R * 0.3 + rarity.color.G * 0.6 + rarity.color.B * 0.1
-    local letterGui = Instance.new("SurfaceGui")
-    letterGui.Face = Enum.NormalId.Top
-    letterGui.CanvasSize = Vector2.new(100, 100)
-    local letterLabel = Instance.new("TextLabel")
-    letterLabel.Size = UDim2.fromScale(1, 1)
-    letterLabel.BackgroundTransparency = 1
-    letterLabel.Font = Enum.Font.GothamBlack
-    letterLabel.TextScaled = true
-    letterLabel.TextColor3 = if luminance < 0.4 then Color3.fromRGB(240, 240, 240) else Color3.fromRGB(40, 40, 45)
-    letterLabel.Text = string.char(rng:NextInteger(65, 90)) -- random A-Z
-    letterLabel.Parent = letterGui
-    letterGui.Parent = cap
 
     local prompt = Instance.new("ProximityPrompt")
     prompt.ActionText = `Buy ({rarity.basePrice})`

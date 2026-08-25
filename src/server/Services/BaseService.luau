@@ -14,7 +14,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 
-local BaseLayout = require(script.Parent.Parent.Lib.BaseLayout)
 local CarryService = require(script.Parent.CarryService)
 local DataService = require(script.Parent.DataService)
 
@@ -34,6 +33,7 @@ export type BaseState = {
     slotsFolder: Folder,
     barrierLever: Part,
     soundStation: Part,
+    beacon: Part,
     walls: { Part },
     lasers: { Part },
     barrierApplied: boolean,
@@ -218,17 +218,17 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     slotsFolder.Name = "Slots"
     slotsFolder.Parent = model
 
-    -- Red LOCK disc on the floor of the central walkway: the owner steps on it
-    -- (or presses E) to slam the barrier shut behind an intruder
+    -- Floating red LOCK button in the central walkway (Steal-a-Brainrot style):
+    -- the owner slams it to close the barrier behind an intruder
     local barrierLever = Instance.new("Part")
     barrierLever.Name = "BarrierLever"
-    barrierLever.Shape = Enum.PartType.Cylinder
-    barrierLever.Size = Vector3.new(0.4, 7, 7)
+    barrierLever.Shape = Enum.PartType.Ball
+    barrierLever.Size = Vector3.new(2.5, 2.5, 2.5)
     barrierLever.Color = Color3.fromRGB(230, 50, 50)
     barrierLever.Material = Enum.Material.Neon
     barrierLever.Anchored = true
     barrierLever.CanCollide = false
-    barrierLever.CFrame = cframe * CFrame.new(0, floorTop + 0.2, -8) * CFrame.Angles(0, 0, math.pi / 2)
+    barrierLever.CFrame = cframe * CFrame.new(0, floorTop + 4, -8)
     barrierLever.Parent = model
 
     -- Jukebox: cycles the owner's equipped walking sound through their keys
@@ -241,40 +241,42 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     soundStation.CFrame = cframe * CFrame.new(-10, floorTop + 1.5, halfZ - 8)
     soundStation.Parent = model
 
-    -- Fuse MACHINE (Steal-a-Brainrot style): a box with a pull lever. Pulling
-    -- the lever opens the fusion menu on the player's client (CauldronUI); the
-    -- fusion itself is validated server-side against the nearest machine
-    -- (CauldronService). The part keeps the name "Cauldron" for that lookup.
-    local fuseMachine = Instance.new("Part")
-    fuseMachine.Name = "Cauldron"
-    fuseMachine.Size = Vector3.new(5, 5, 4)
-    fuseMachine.Color = Color3.fromRGB(120, 80, 200)
-    fuseMachine.Material = Enum.Material.Metal
-    fuseMachine.Anchored = true
-    fuseMachine.CFrame = cframe * CFrame.new(10, floorTop + 2.5, halfZ - 8)
-    fuseMachine.Parent = model
-
-    local fuseLever = Instance.new("Part")
-    fuseLever.Name = "Lever"
-    fuseLever.Size = Vector3.new(0.5, 3, 0.5)
-    fuseLever.Color = Color3.fromRGB(230, 60, 60)
-    fuseLever.Material = Enum.Material.Neon
-    fuseLever.Anchored = true
-    fuseLever.CanCollide = false
-    fuseLever.CFrame = cframe * CFrame.new(10, floorTop + 6, halfZ - 9.5) * CFrame.Angles(-0.5, 0, 0)
-    fuseLever.Parent = fuseMachine
-
-    makeSign(fuseMachine, "⚗️ FUSE", Color3.fromRGB(200, 140, 255))
-    local fusePrompt = Instance.new("ProximityPrompt")
-    fusePrompt.ActionText = "Pull lever"
-    fusePrompt.ObjectText = "Cauldron" -- CauldronUI listens for this tag
-    fusePrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-    fusePrompt.RequiresLineOfSight = false
-    fusePrompt.Parent = fuseLever
+    -- Personal cauldron: triggering its prompt opens the fusion menu on the
+    -- player's client (CauldronUI); the fusion itself is validated server-side
+    -- against the NEAREST cauldron (CauldronService)
+    local baseCauldron = Instance.new("Part")
+    baseCauldron.Name = "Cauldron"
+    baseCauldron.Shape = Enum.PartType.Cylinder
+    baseCauldron.Size = Vector3.new(4, 6, 6)
+    baseCauldron.Color = Color3.fromRGB(40, 40, 45)
+    baseCauldron.Material = Enum.Material.Metal
+    baseCauldron.Anchored = true
+    baseCauldron.CFrame = cframe * CFrame.new(10, floorTop + 2, halfZ - 8) * CFrame.Angles(0, 0, math.pi / 2)
+    baseCauldron.Parent = model
+    makeSign(baseCauldron, "⚗️ FUSE", Color3.fromRGB(200, 140, 255))
+    local cauldronPrompt = Instance.new("ProximityPrompt")
+    cauldronPrompt.ActionText = "Fuse keys"
+    cauldronPrompt.ObjectText = "Cauldron" -- CauldronUI listens for this tag
+    cauldronPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+    cauldronPrompt.RequiresLineOfSight = false
+    cauldronPrompt.Parent = baseCauldron
 
     makeSign(depositPad, "💰 DEPOSIT", Color3.fromRGB(120, 230, 150))
     makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
     makeSign(soundStation, "🎵 SOUND", Color3.fromRGB(140, 180, 255))
+
+    -- Tall light beacon so every base is visible from anywhere in the forest.
+    -- Gray = free, green = owned (see assignBase/releaseBase).
+    local beacon = Instance.new("Part")
+    beacon.Name = "Beacon"
+    beacon.Size = Vector3.new(3, 90, 3)
+    beacon.Color = Color3.fromRGB(160, 160, 160)
+    beacon.Material = Enum.Material.Neon
+    beacon.Transparency = 0.35
+    beacon.Anchored = true
+    beacon.CanCollide = false
+    beacon.CFrame = cframe * CFrame.new(0, 45, halfZ - 2)
+    beacon.Parent = model
 
     model.Parent = Workspace:FindFirstChild("Bases")
 
@@ -285,6 +287,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         slotsFolder = slotsFolder,
         barrierLever = barrierLever,
         soundStation = soundStation,
+        beacon = beacon,
         walls = { barrierDoor },
         lasers = lasers,
         barrierApplied = false,
@@ -318,8 +321,16 @@ local function createBases()
     end
 
     if provided == 0 then
-        -- Seeded random scatter (never symmetric) shared with MapService
-        for index, cframe in BaseLayout.GetCFrames() do
+        -- Procedural ring of bases around the forest
+        for index = 1, Config.BASES.Count do
+            local angle = (index - 1) / Config.BASES.Count * 2 * math.pi
+            local position = Vector3.new(
+                math.cos(angle) * Config.BASES.RingRadius,
+                FLOOR_SIZE.Y / 2,
+                math.sin(angle) * Config.BASES.RingRadius
+            )
+            -- Face the world origin so the deposit pad points toward the forest
+            local cframe = CFrame.lookAt(position, Vector3.new(0, position.Y, 0))
             table.insert(bases, buildBase(index, cframe))
         end
     end
@@ -715,6 +726,7 @@ local function assignBase(player: Player, data: Types.ProfileData)
     base.model:SetAttribute("OwnerUserId", player.UserId)
     base.model:SetAttribute("OwnerName", player.DisplayName)
     base.depositPad.Color = Color3.fromRGB(80, 200, 120)
+    base.beacon.Color = Color3.fromRGB(80, 220, 120)
 
     for _, keyInstance in data.Keys do
         createDisplay(base, keyInstance)
@@ -739,6 +751,7 @@ local function releaseBase(player: Player)
     base.model:SetAttribute("BaseValue", nil)
     applyBarrierPhysics(base, false)
     base.depositPad.Color = Color3.fromRGB(90, 90, 90)
+    base.beacon.Color = Color3.fromRGB(160, 160, 160)
     for instanceId in base.displays do
         local part = base.displays[instanceId]
         if part ~= nil then
@@ -777,20 +790,6 @@ function BaseService.Init()
         leverPrompt.Triggered:Connect(function(player: Player)
             -- Owner-only; full validation (cooldown, already closed) inside
             if base.owner == player then
-                tryCloseBarrier(player)
-            end
-        end)
-        -- Stepping on the red floor disc also locks (owner only, debounced)
-        local lastTouch = 0
-        base.barrierLever.Touched:Connect(function(hit: BasePart)
-            local now = os.clock()
-            if now - lastTouch < 1 then
-                return
-            end
-            local character = hit.Parent
-            local player = if character then Players:GetPlayerFromCharacter(character) else nil
-            if player ~= nil and base.owner == player then
-                lastTouch = now
                 tryCloseBarrier(player)
             end
         end)

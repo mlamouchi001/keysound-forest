@@ -16,16 +16,18 @@ local DataService = require(script.Parent.DataService)
 local DISTANCE_TOLERANCE = 1.5
 local MAX_INSTANCE_ID_LENGTH = 64
 
+local cauldronPart: Part
+
 local CauldronService = {}
 
 local function notify(player: Player, kind: string, message: string)
     Remotes.Notify:FireClient(player, { kind = kind, message = message })
 end
 
--- Every base holds a fuse machine part named "Cauldron" (BaseService); fusing
--- works next to any of them. There is no central cauldron.
+-- Every base also holds a "Cauldron" part (BaseService); fusing works next to
+-- any of them
 local function nearestCauldronDistance(position: Vector3): number
-    local best = math.huge
+    local best = (position - cauldronPart.Position).Magnitude
     local basesFolder = Workspace:FindFirstChild("Bases")
     if basesFolder ~= nil then
         for _, descendant in basesFolder:GetDescendants() do
@@ -129,9 +131,32 @@ local function onFuseRecipe(player: Player, recipeId: unknown, inputInstanceIds:
 end
 
 function CauldronService.Init()
+    -- World anchor for the cauldron, at the heart of the forest
+    cauldronPart = Instance.new("Part")
+    cauldronPart.Name = "Cauldron"
+    cauldronPart.Shape = Enum.PartType.Cylinder
+    cauldronPart.Size = Vector3.new(6, 10, 10)
+    cauldronPart.CFrame = CFrame.new(0, 3, 0) * CFrame.Angles(0, 0, math.pi / 2)
+    cauldronPart.Color = Color3.fromRGB(40, 40, 45)
+    cauldronPart.Material = Enum.Material.Metal
+    cauldronPart.Anchored = true
+    cauldronPart.Parent = Workspace
+
+    -- Triggering the prompt opens the fusion menu client-side (CauldronUI)
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.ActionText = "Fuse keys"
+    prompt.ObjectText = "Cauldron"
+    prompt.MaxActivationDistance = Config.CAULDRON.InteractRange
+    prompt.RequiresLineOfSight = false
+    prompt.Parent = cauldronPart
+
     Remotes.FuseRecipe.OnServerEvent:Connect(onFuseRecipe)
 end
 
 function CauldronService.Start() end
+
+function CauldronService.GetCauldronPosition(): Vector3
+    return cauldronPart.Position
+end
 
 return CauldronService

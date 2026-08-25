@@ -1,30 +1,21 @@
 --!strict
--- Procedural world: a giant KEYBOARD floor (the whole play area is paved with
--- keycap tiles, some stamped with a random letter), a spread-out forest of
--- realistic-ish trees, rocks, and the central spawn. Deterministic
--- (Config.MAP.Seed). Skipped entirely when the map provides Workspace/Forest.
+-- Procedural forest decor: trees, rocks and giant half-buried decorative
+-- keycaps scattered between the cauldron clearing and the base ring, plus a
+-- central spawn point. Purely cosmetic and deterministic (Config.MAP.Seed).
+-- Skipped entirely when the map already provides a Workspace/Forest folder.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
-local BaseLayout = require(script.Parent.Parent.Lib.BaseLayout)
-
 local TRUNK_COLOR = Color3.fromRGB(105, 78, 52)
-local TRUNK_COLOR_DARK = Color3.fromRGB(88, 64, 42)
 local LEAF_COLORS = {
     Color3.fromRGB(58, 125, 62),
     Color3.fromRGB(76, 145, 70),
     Color3.fromRGB(46, 105, 58),
-    Color3.fromRGB(92, 138, 62),
 }
 local ROCK_COLOR = Color3.fromRGB(130, 130, 132)
-local KEYCAP_SHADES = {
-    Color3.fromRGB(214, 214, 218),
-    Color3.fromRGB(204, 204, 208),
-    Color3.fromRGB(196, 196, 201),
-}
 
 local MapService = {}
 
@@ -39,172 +30,113 @@ local function makePart(props: { [string]: any }, parent: Instance): Part
     return part
 end
 
---------------------------------------------------------------------------------
--- Keyboard floor: the whole play area is paved with keycap tiles
---------------------------------------------------------------------------------
-
-local function buildKeyFloor(rng: Random, parent: Instance)
-    local floorConfig = Config.MAP.KEYFLOOR
-    local pitch = floorConfig.TileSize
-    local capSize = pitch - floorConfig.Gap
-    local half = floorConfig.HalfExtent
-
-    local folder = Instance.new("Folder")
-    folder.Name = "KeyFloor"
-    folder.Parent = parent
-
-    for x = -half + pitch / 2, half - pitch / 2, pitch do
-        for z = -half + pitch / 2, half - pitch / 2, pitch do
-            local cap = makePart({
-                Name = "FloorCap",
-                Size = Vector3.new(capSize, 0.6, capSize),
-                CFrame = CFrame.new(x, 0.3, z),
-                Color = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)],
-                Material = Enum.Material.SmoothPlastic,
-                CastShadow = false,
-            }, folder)
-
-            -- A fraction of the caps get a random cosmetic letter, like a real
-            -- keyboard seen from above
-            if rng:NextNumber() < floorConfig.LetterChance then
-                local gui = Instance.new("SurfaceGui")
-                gui.Face = Enum.NormalId.Top
-                gui.CanvasSize = Vector2.new(100, 100)
-                local letter = Instance.new("TextLabel")
-                letter.Size = UDim2.fromScale(1, 1)
-                letter.BackgroundTransparency = 1
-                letter.Font = Enum.Font.GothamBold
-                letter.TextScaled = true
-                letter.TextTransparency = 0.35
-                letter.TextColor3 = Color3.fromRGB(120, 120, 126)
-                letter.Text = string.char(rng:NextInteger(65, 90))
-                letter.Parent = gui
-                gui.Parent = cap
-            end
-        end
-    end
-end
-
---------------------------------------------------------------------------------
--- Decor spots: inside the play area, away from bases and other trees
---------------------------------------------------------------------------------
-
-local treeSpots: { Vector3 } = {}
-
-local function pickSpot(rng: Random, spacing: number?): Vector3?
-    local baseCFrames = BaseLayout.GetCFrames()
-    for _ = 1, 25 do
+-- Random point in the forest ring, away from every base
+local function pickSpot(rng: Random): Vector3?
+    for _ = 1, 20 do
         local angle = rng:NextNumber(0, 2 * math.pi)
         local radius = rng:NextNumber(Config.MAP.InnerRadius, Config.MAP.OuterRadius)
-        local position = Vector3.new(math.cos(angle) * radius, 0.6, math.sin(angle) * radius)
+        local position = Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
 
-        local blocked = false
-        for _, baseCFrame in baseCFrames do
-            if (position - baseCFrame.Position).Magnitude < Config.MAP.BaseClearance then
-                blocked = true
+        local nearBase = false
+        for index = 1, Config.BASES.Count do
+            local baseAngle = (index - 1) / Config.BASES.Count * 2 * math.pi
+            local baseCenter = Vector3.new(
+                math.cos(baseAngle) * Config.BASES.RingRadius,
+                0,
+                math.sin(baseAngle) * Config.BASES.RingRadius
+            )
+            if (position - baseCenter).Magnitude < Config.MAP.BaseClearance then
+                nearBase = true
                 break
             end
         end
-        if not blocked and spacing ~= nil then
-            for _, other in treeSpots do
-                if (position - other).Magnitude < spacing then
-                    blocked = true
-                    break
-                end
-            end
-        end
-        if not blocked then
+        if not nearBase then
             return position
         end
     end
     return nil
 end
 
---------------------------------------------------------------------------------
--- Trees: tapered trunks, layered organic canopies, two species
---------------------------------------------------------------------------------
+-- Tall broadleaf tree: cylindrical trunk + an irregular canopy made of several
+-- overlapping foliage balls (low-poly but organic-looking)
+local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance)
+    local trunkHeight = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight)
+    local trunkWidth = trunkHeight * rng:NextNumber(0.09, 0.13)
+    local lean = rng:NextNumber(-0.06, 0.06)
 
-local function jitterColor(rng: Random, color: Color3): Color3
-    local amount = rng:NextNumber(-0.06, 0.06)
-    return Color3.new(
-        math.clamp(color.R + amount, 0, 1),
-        math.clamp(color.G + amount, 0, 1),
-        math.clamp(color.B + amount, 0, 1)
-    )
-end
-
-local function buildTrunk(rng: Random, position: Vector3, height: number, width: number, parent: Instance)
-    -- Two stacked cylinders, the lower one thicker: a simple taper
-    local lowerHeight = height * 0.45
     makePart({
-        Name = "TrunkLower",
+        Name = "Trunk",
         Shape = Enum.PartType.Cylinder,
-        Size = Vector3.new(lowerHeight, width * 1.25, width * 1.25),
-        CFrame = CFrame.new(position + Vector3.new(0, lowerHeight / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2),
-        Color = TRUNK_COLOR_DARK,
-        Material = Enum.Material.Wood,
-    }, parent)
-    local upperHeight = height * 0.6
-    local lean = rng:NextNumber(-0.05, 0.05)
-    makePart({
-        Name = "TrunkUpper",
-        Shape = Enum.PartType.Cylinder,
-        Size = Vector3.new(upperHeight, width, width),
-        CFrame = CFrame.new(position + Vector3.new(0, lowerHeight + upperHeight / 2 - 0.5, 0))
-            * CFrame.Angles(lean, 0, math.pi / 2 + lean),
+        Size = Vector3.new(trunkHeight, trunkWidth, trunkWidth),
+        -- Cylinders lie along X: stand the trunk up, with a slight lean
+        CFrame = CFrame.new(position + Vector3.new(0, trunkHeight / 2, 0))
+            * CFrame.Angles(lean, rng:NextNumber(0, math.pi), math.pi / 2 + lean),
         Color = TRUNK_COLOR,
         Material = Enum.Material.Wood,
     }, parent)
-end
 
-local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance)
-    local height = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight)
-    buildTrunk(rng, position, height, height * rng:NextNumber(0.08, 0.11), parent)
-
-    local canopyCenter = position + Vector3.new(0, height, 0)
-    local canopySize = height * rng:NextNumber(0.6, 0.8)
-    local baseColor = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)]
-    for blob = 1, rng:NextInteger(4, 6) do
-        local blobSize = canopySize * rng:NextNumber(0.5, if blob == 1 then 1 else 0.8)
+    local canopyCenter = position + Vector3.new(0, trunkHeight, 0)
+    local canopySize = trunkHeight * rng:NextNumber(0.55, 0.75)
+    local blobCount = rng:NextInteger(3, 5)
+    for blob = 1, blobCount do
+        local blobSize = canopySize * rng:NextNumber(0.6, if blob == 1 then 1 else 0.85)
         local offset = if blob == 1
             then Vector3.zero
             else Vector3.new(
                 rng:NextNumber(-canopySize / 2, canopySize / 2),
-                rng:NextNumber(-canopySize / 6, canopySize / 4),
+                rng:NextNumber(-canopySize / 5, canopySize / 3),
                 rng:NextNumber(-canopySize / 2, canopySize / 2)
             )
         makePart({
             Name = "Leaves",
             Shape = Enum.PartType.Ball,
-            Size = Vector3.new(blobSize, blobSize * rng:NextNumber(0.65, 0.85), blobSize),
+            Size = Vector3.new(blobSize, blobSize * rng:NextNumber(0.8, 1), blobSize),
             CFrame = CFrame.new(canopyCenter + offset),
-            Color = jitterColor(rng, baseColor),
+            Color = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)],
             Material = Enum.Material.Grass,
             CanCollide = false,
         }, parent)
     end
 end
 
+-- Conifer: taller thin trunk + 3-4 stacked, shrinking foliage layers
 local function buildConifer(rng: Random, position: Vector3, parent: Instance)
-    local height = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight) * 1.15
-    buildTrunk(rng, position, height, height * 0.06, parent)
+    local trunkHeight = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight) * 1.1
+    local trunkWidth = trunkHeight * 0.07
 
-    local layers = rng:NextInteger(4, 5)
-    local layerBottom = height * 0.35
-    local layerSpan = height * 0.8
-    local baseColor = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)]
+    makePart({
+        Name = "Trunk",
+        Shape = Enum.PartType.Cylinder,
+        Size = Vector3.new(trunkHeight, trunkWidth, trunkWidth),
+        CFrame = CFrame.new(position + Vector3.new(0, trunkHeight / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+        Color = TRUNK_COLOR,
+        Material = Enum.Material.Wood,
+    }, parent)
+
+    local layers = rng:NextInteger(3, 4)
+    local layerBottom = trunkHeight * 0.4
+    local layerSpan = trunkHeight * 0.75
+    local darkGreen = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)]
     for layer = 1, layers do
         local t = (layer - 1) / layers
-        local width = height * 0.55 * (1 - t * 0.7)
+        local width = trunkHeight * 0.5 * (1 - t * 0.65)
         makePart({
             Name = "Needles",
             Shape = Enum.PartType.Ball,
-            Size = Vector3.new(width, width * 0.45, width),
+            Size = Vector3.new(width, width * 0.55, width),
             CFrame = CFrame.new(position + Vector3.new(0, layerBottom + layerSpan * t, 0)),
-            Color = jitterColor(rng, baseColor),
+            Color = darkGreen,
             Material = Enum.Material.Grass,
             CanCollide = false,
         }, parent)
+    end
+end
+
+local function buildTree(rng: Random, position: Vector3, parent: Instance)
+    if rng:NextNumber() < 0.45 then
+        buildConifer(rng, position, parent)
+    else
+        buildBroadleaf(rng, position, parent)
     end
 end
 
@@ -220,9 +152,19 @@ local function buildRock(rng: Random, position: Vector3, parent: Instance)
     }, parent)
 end
 
---------------------------------------------------------------------------------
--- Lifecycle
---------------------------------------------------------------------------------
+-- Giant decorative keycap, half-buried and tilted, tinted like a random rarity
+local function buildDecorKey(rng: Random, position: Vector3, parent: Instance)
+    local rarity = Config.RARITIES[rng:NextInteger(1, 6)] -- Common..Legendary tints only
+    local width = rng:NextNumber(6, 12)
+    makePart({
+        Name = "DecorKey",
+        Size = Vector3.new(width, width * 0.4, width),
+        CFrame = CFrame.new(position + Vector3.new(0, width * 0.1, 0))
+            * CFrame.Angles(rng:NextNumber(-0.5, 0.5), rng:NextNumber(0, math.pi), rng:NextNumber(-0.5, 0.5)),
+        Color = rarity.color,
+        Material = Enum.Material.SmoothPlastic,
+    }, parent)
+end
 
 function MapService.Init()
     if Workspace:FindFirstChild("Forest") ~= nil then
@@ -233,32 +175,31 @@ function MapService.Init()
     forest.Name = "Forest"
 
     local rng = Random.new(Config.MAP.Seed)
-    buildKeyFloor(rng, forest)
-
     for _ = 1, Config.MAP.TreeCount do
-        local spot = pickSpot(rng, Config.MAP.TreeSpacing)
+        local spot = pickSpot(rng)
         if spot ~= nil then
-            table.insert(treeSpots, spot)
-            if rng:NextNumber() < 0.4 then
-                buildConifer(rng, spot, forest)
-            else
-                buildBroadleaf(rng, spot, forest)
-            end
+            buildTree(rng, spot, forest)
         end
     end
     for _ = 1, Config.MAP.RockCount do
-        local spot = pickSpot(rng, nil)
+        local spot = pickSpot(rng)
         if spot ~= nil then
             buildRock(rng, spot, forest)
         end
     end
+    for _ = 1, Config.MAP.DecorKeyCount do
+        local spot = pickSpot(rng)
+        if spot ~= nil then
+            buildDecorKey(rng, spot, forest)
+        end
+    end
 
-    -- Central spawn clearing (players are teleported to their base once their
-    -- profile loads)
+    -- Central spawn next to the cauldron clearing (players are teleported to
+    -- their base once their profile loads)
     local spawnLocation = Instance.new("SpawnLocation")
     spawnLocation.Name = "ForestSpawn"
     spawnLocation.Size = Vector3.new(12, 1, 12)
-    spawnLocation.Position = Vector3.new(0, 1.1, 0)
+    spawnLocation.Position = Vector3.new(0, 0.5, Config.MAP.InnerRadius)
     spawnLocation.Anchored = true
     spawnLocation.Color = Color3.fromRGB(150, 170, 120)
     spawnLocation.Material = Enum.Material.Grass
