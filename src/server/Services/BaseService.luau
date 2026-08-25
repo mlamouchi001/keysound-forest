@@ -18,9 +18,12 @@ local CarryService = require(script.Parent.CarryService)
 local DataService = require(script.Parent.DataService)
 
 local DISTANCE_TOLERANCE = 1.5
-local FLOOR_SIZE = Vector3.new(40, 1, 40)
-local SLOT_COLUMNS = 4
-local BARRIER_HEIGHT = 14
+-- Steal-a-Brainrot-style base: a walled enclosure with ONE front gate covered
+-- by the energy barrier, and key podiums lined along the side walls.
+local FLOOR_SIZE = Vector3.new(48, 1, 64)
+local WALL_HEIGHT = 12
+local WALL_THICKNESS = 2
+local GATE_WIDTH = 14
 local BARRIER_TICK_SECONDS = 0.25
 
 export type BaseState = {
@@ -82,17 +85,24 @@ local function makeSign(part: Part, text: string, color: Color3)
     billboard.Parent = part
 end
 
+-- Podiums run in two rows along the side walls, leaving a central walkway
+-- from the gate to the deposit pad (front gate is at object-space -Z).
 local function slotCFrame(base: BaseState, slotIndex: number): CFrame
-    local column = (slotIndex - 1) % SLOT_COLUMNS
-    local row = (slotIndex - 1) // SLOT_COLUMNS
-    local x = -12 + column * 8
-    local z = -12 + row * 8
+    local side = (slotIndex - 1) % 2
+    local row = (slotIndex - 1) // 2
+    local x = if side == 0 then -18 else 18
+    local z = -18 + row * 7
     return base.floor.CFrame * CFrame.new(x, base.floor.Size.Y / 2 + 1, z)
 end
 
 local function buildBase(index: number, cframe: CFrame): BaseState
     local model = Instance.new("Model")
     model.Name = `Base_{index}`
+
+    -- Object space: -Z faces the forest center = the FRONT (gate side)
+    local floorTop = FLOOR_SIZE.Y / 2
+    local halfX = FLOOR_SIZE.X / 2
+    local halfZ = FLOOR_SIZE.Z / 2
 
     local floor = Instance.new("Part")
     floor.Name = "Floor"
@@ -103,26 +113,98 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     floor.CFrame = cframe
     floor.Parent = model
 
+    -- Solid enclosure walls (always CanCollide, for everyone): back, sides,
+    -- and two front segments leaving a single central gate opening.
+    local structure = Instance.new("Folder")
+    structure.Name = "Structure"
+    structure.Parent = model
+    local segmentWidth = (FLOOR_SIZE.X - GATE_WIDTH) / 2
+    local wallY = floorTop + WALL_HEIGHT / 2
+    local wallSpecs = {
+        {
+            size = Vector3.new(FLOOR_SIZE.X + 2 * WALL_THICKNESS, WALL_HEIGHT, WALL_THICKNESS),
+            offset = Vector3.new(0, wallY, halfZ + WALL_THICKNESS / 2),
+        },
+        {
+            size = Vector3.new(WALL_THICKNESS, WALL_HEIGHT, FLOOR_SIZE.Z),
+            offset = Vector3.new(-halfX - WALL_THICKNESS / 2, wallY, 0),
+        },
+        {
+            size = Vector3.new(WALL_THICKNESS, WALL_HEIGHT, FLOOR_SIZE.Z),
+            offset = Vector3.new(halfX + WALL_THICKNESS / 2, wallY, 0),
+        },
+        {
+            size = Vector3.new(segmentWidth, WALL_HEIGHT, WALL_THICKNESS),
+            offset = Vector3.new(-(GATE_WIDTH + segmentWidth) / 2, wallY, -halfZ - WALL_THICKNESS / 2),
+        },
+        {
+            size = Vector3.new(segmentWidth, WALL_HEIGHT, WALL_THICKNESS),
+            offset = Vector3.new((GATE_WIDTH + segmentWidth) / 2, wallY, -halfZ - WALL_THICKNESS / 2),
+        },
+        -- Gate arch above the opening
+        {
+            size = Vector3.new(GATE_WIDTH, 4, WALL_THICKNESS),
+            offset = Vector3.new(0, floorTop + WALL_HEIGHT + 2, -halfZ - WALL_THICKNESS / 2),
+        },
+    }
+    for wallIndex, spec in wallSpecs do
+        local wall = Instance.new("Part")
+        wall.Name = `Wall_{wallIndex}`
+        wall.Size = spec.size
+        wall.Color = Color3.fromRGB(96, 84, 66)
+        wall.Material = Enum.Material.WoodPlanks
+        wall.Anchored = true
+        wall.CFrame = cframe * CFrame.new(spec.offset)
+        wall.Parent = structure
+    end
+
+    -- Invisible anchor above the arch: the client hangs the big base sign
+    -- (owner · value · barrier timer) on it — see src/client/Barrier.luau
+    local signAnchor = Instance.new("Part")
+    signAnchor.Name = "SignAnchor"
+    signAnchor.Size = Vector3.new(1, 1, 1)
+    signAnchor.Transparency = 1
+    signAnchor.Anchored = true
+    signAnchor.CanCollide = false
+    signAnchor.CFrame = cframe * CFrame.new(0, floorTop + WALL_HEIGHT + 6, -halfZ)
+    signAnchor.Parent = model
+
+    -- Energy barrier DOOR covering the gate. Open = invisible walk-through;
+    -- closed = CanCollide for everyone server-side (the owner's client lets its
+    -- own character through locally — see src/client/Barrier.luau; security
+    -- never relies on physics, theft re-checks barrier state server-side).
+    local barrierDoor = Instance.new("Part")
+    barrierDoor.Name = "BarrierDoor"
+    barrierDoor.Size = Vector3.new(GATE_WIDTH, WALL_HEIGHT, 1)
+    barrierDoor.Color = Color3.fromRGB(90, 170, 255)
+    barrierDoor.Material = Enum.Material.ForceField
+    barrierDoor.Anchored = true
+    barrierDoor.CanCollide = false
+    barrierDoor.Transparency = 1
+    barrierDoor.CFrame = cframe * CFrame.new(0, wallY, -halfZ - WALL_THICKNESS / 2)
+    barrierDoor.Parent = model
+
     local depositPad = Instance.new("Part")
     depositPad.Name = "DepositPad"
-    depositPad.Size = Vector3.new(6, 0.5, 6)
+    depositPad.Size = Vector3.new(8, 0.5, 8)
     depositPad.Color = Color3.fromRGB(90, 90, 90)
     depositPad.Material = Enum.Material.Neon
     depositPad.Anchored = true
-    depositPad.CFrame = cframe * CFrame.new(0, FLOOR_SIZE.Y / 2 + 0.25, 15)
+    depositPad.CFrame = cframe * CFrame.new(0, floorTop + 0.25, halfZ - 8)
     depositPad.Parent = model
 
     local slotsFolder = Instance.new("Folder")
     slotsFolder.Name = "Slots"
     slotsFolder.Parent = model
 
+    -- Barrier lever just inside the gate
     local barrierLever = Instance.new("Part")
     barrierLever.Name = "BarrierLever"
     barrierLever.Size = Vector3.new(1, 4, 1)
     barrierLever.Color = Color3.fromRGB(200, 60, 60)
     barrierLever.Material = Enum.Material.Metal
     barrierLever.Anchored = true
-    barrierLever.CFrame = cframe * CFrame.new(8, FLOOR_SIZE.Y / 2 + 2, 15)
+    barrierLever.CFrame = cframe * CFrame.new(10, floorTop + 2, -halfZ + 5)
     barrierLever.Parent = model
 
     -- Jukebox: cycles the owner's equipped walking sound through their keys
@@ -132,7 +214,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     soundStation.Color = Color3.fromRGB(80, 120, 220)
     soundStation.Material = Enum.Material.Neon
     soundStation.Anchored = true
-    soundStation.CFrame = cframe * CFrame.new(-8, FLOOR_SIZE.Y / 2 + 1.5, 15)
+    soundStation.CFrame = cframe * CFrame.new(-10, floorTop + 1.5, halfZ - 8)
     soundStation.Parent = model
 
     makeSign(depositPad, "💰 DEPOSIT", Color3.fromRGB(120, 230, 150))
@@ -149,37 +231,8 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     beacon.Transparency = 0.35
     beacon.Anchored = true
     beacon.CanCollide = false
-    beacon.CFrame = cframe * CFrame.new(0, 45, -18)
+    beacon.CFrame = cframe * CFrame.new(0, 45, halfZ - 2)
     beacon.Parent = model
-
-    -- Four force-field walls around the floor. Open = walk-through; closed =
-    -- CanCollide for everyone server-side (the owner's client lets its own
-    -- character through locally — see src/client/Barrier.luau; security never
-    -- relies on physics, theft re-checks barrier state server-side).
-    local wallsFolder = Instance.new("Folder")
-    wallsFolder.Name = "Walls"
-    wallsFolder.Parent = model
-    local walls: { Part } = {}
-    local half = FLOOR_SIZE.X / 2
-    local wallSpecs = {
-        { size = Vector3.new(FLOOR_SIZE.X + 2, BARRIER_HEIGHT, 1), offset = Vector3.new(0, 0, -half - 0.5) },
-        { size = Vector3.new(FLOOR_SIZE.X + 2, BARRIER_HEIGHT, 1), offset = Vector3.new(0, 0, half + 0.5) },
-        { size = Vector3.new(1, BARRIER_HEIGHT, FLOOR_SIZE.Z + 2), offset = Vector3.new(-half - 0.5, 0, 0) },
-        { size = Vector3.new(1, BARRIER_HEIGHT, FLOOR_SIZE.Z + 2), offset = Vector3.new(half + 0.5, 0, 0) },
-    }
-    for wallIndex, spec in wallSpecs do
-        local wall = Instance.new("Part")
-        wall.Name = `Wall_{wallIndex}`
-        wall.Size = spec.size
-        wall.Color = Color3.fromRGB(90, 170, 255)
-        wall.Material = Enum.Material.ForceField
-        wall.Anchored = true
-        wall.CanCollide = false
-        wall.Transparency = 1
-        wall.CFrame = cframe * CFrame.new(spec.offset + Vector3.new(0, BARRIER_HEIGHT / 2, 0))
-        wall.Parent = wallsFolder
-        table.insert(walls, wall)
-    end
 
     model.Parent = Workspace:FindFirstChild("Bases")
 
@@ -191,7 +244,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         barrierLever = barrierLever,
         soundStation = soundStation,
         beacon = beacon,
-        walls = walls,
+        walls = { barrierDoor },
         barrierApplied = false,
         owner = nil,
         displays = {},
@@ -400,10 +453,38 @@ local function createDisplay(base: BaseState, keyInstance: Types.KeyInstance): b
     part.Color = rarity.color
     part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
     part.Anchored = true
-    part.CFrame = slotCFrame(base, slotIndex)
+    part.CFrame = slotCFrame(base, slotIndex) * CFrame.new(0, 1.4, 0)
     part:SetAttribute("InstanceId", keyInstance.instanceId)
     part:SetAttribute("KeyId", keyInstance.keyId)
     part:SetAttribute("Rarity", keyDef.rarity)
+
+    -- Podium under the key (destroyed together with the key part)
+    local pedestal = Instance.new("Part")
+    pedestal.Name = "Pedestal"
+    pedestal.Size = Vector3.new(3, 2, 3)
+    pedestal.Color = Color3.fromRGB(70, 70, 75)
+    pedestal.Material = Enum.Material.SmoothPlastic
+    pedestal.Anchored = true
+    pedestal.CFrame = slotCFrame(base, slotIndex)
+    pedestal.Parent = part
+
+    -- Brainrot-style label: name, rarity and income per second
+    local incomePerSec = Config.ECONOMY.IncomePerSecBase * rarity.valueMultiplier
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "KeyLabel"
+    billboard.Size = UDim2.fromOffset(150, 46)
+    billboard.StudsOffsetWorldSpace = Vector3.new(0, 2.5, 0)
+    billboard.MaxDistance = 80
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.TextColor3 = rarity.color
+    label.TextStrokeTransparency = 0.3
+    label.Text = `{keyDef.name}\n{keyDef.rarity} · 💰{incomePerSec}/s`
+    label.Parent = billboard
+    billboard.Parent = part
 
     local prompt = Instance.new("ProximityPrompt")
     prompt.ActionText = "Take"

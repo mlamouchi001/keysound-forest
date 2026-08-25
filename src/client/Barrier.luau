@@ -17,31 +17,29 @@ local function isOwnBase(baseModel: Model): boolean
     return baseModel:GetAttribute("OwnerUserId") == localPlayer.UserId
 end
 
+-- The owner walks through their own barrier DOOR (local physics only); the
+-- solid enclosure walls stay solid for everyone — you enter through the gate.
 local function applyLocalCollision(baseModel: Model)
-    local walls = baseModel:FindFirstChild("Walls")
-    if walls == nil then
+    local door = baseModel:FindFirstChild("BarrierDoor")
+    if door == nil or not door:IsA("BasePart") then
         return
     end
-    local passThrough = isOwnBase(baseModel)
-    for _, wall in walls:GetChildren() do
-        if wall:IsA("BasePart") then
-            if passThrough then
-                wall.CanCollide = false
-                wall.LocalTransparencyModifier = 0.5
-            else
-                wall.LocalTransparencyModifier = 0
-            end
-        end
+    if isOwnBase(baseModel) then
+        door.CanCollide = false
+        door.LocalTransparencyModifier = 0.5
+    else
+        door.LocalTransparencyModifier = 0
     end
 end
 
 local function makeTimerBillboard(baseModel: Model): TextLabel
-    local lever = baseModel:WaitForChild("BarrierLever", 10)
+    -- Big sign above the gate arch; falls back to the lever on custom maps
+    local lever = baseModel:WaitForChild("SignAnchor", 10) or baseModel:FindFirstChild("BarrierLever")
 
     local billboard = Instance.new("BillboardGui")
     billboard.Name = "BarrierTimer"
-    billboard.Size = UDim2.fromOffset(200, 50)
-    billboard.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+    billboard.Size = UDim2.fromOffset(240, 56)
+    billboard.StudsOffsetWorldSpace = Vector3.new(0, 2, 0)
     billboard.AlwaysOnTop = true
     billboard.MaxDistance = 200
 
