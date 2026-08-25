@@ -72,7 +72,7 @@ local function watchCharacter(character: Model)
         if stepTimer <= 0 then
             stepTimer = Config.SOUND_FLOOR.StepIntervalSeconds
             sound.SoundId = keyDef.soundAssetId
-            sound.PlaybackSpeed = rng:NextNumber(0.95, 1.05)
+            sound.PlaybackSpeed = (keyDef.soundPitch or 1) * rng:NextNumber(0.95, 1.05)
             sound:Play()
         end
     end)

@@ -42,6 +42,21 @@ function Melee.Start()
         end
         lastSent = now
         Remotes.MeleeHit:FireServer()
+
+        -- Local swing feedback (never replicated by the client)
+        local character = Players.LocalPlayer.Character
+        local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+        if root ~= nil and root:IsA("BasePart") then
+            local swing = Instance.new("Sound")
+            swing.SoundId = Config.MELEE.SwingSoundId
+            swing.PlaybackSpeed = Config.MELEE.SwingPitch
+            swing.Volume = 0.6
+            swing.Parent = root
+            swing:Play()
+            swing.Ended:Once(function()
+                swing:Destroy()
+            end)
+        end
     end
 
     button.Activated:Connect(sendHit)

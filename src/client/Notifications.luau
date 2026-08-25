@@ -8,19 +8,12 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local TOAST_SECONDS = 3
 local MAX_TOASTS = 4
-
--- Placeholder UI sounds, replace after uploading (TODO.md)
-local UI_SOUND_IDS: { [string]: string } = {
-    Success = "rbxassetid://0",
-    Error = "rbxassetid://0",
-    Theft = "rbxassetid://0",
-    Info = "rbxassetid://0",
-}
 
 local KIND_COLORS: { [string]: Color3 } = {
     Success = Color3.fromRGB(90, 200, 120),
@@ -87,10 +80,11 @@ function Notifications.Start()
         corner.Parent = toast
         toast.Parent = container
 
-        local soundId = UI_SOUND_IDS[payload.kind]
-        if soundId ~= nil then
+        local uiSound = Config.UI_SOUNDS[payload.kind] or Config.UI_SOUNDS.Info
+        if uiSound ~= nil then
             local sound = Instance.new("Sound")
-            sound.SoundId = soundId
+            sound.SoundId = uiSound.soundAssetId
+            sound.PlaybackSpeed = uiSound.soundPitch
             sound.Volume = 0.5
             sound.Parent = SoundService
             sound:Play()

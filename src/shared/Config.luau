@@ -12,10 +12,24 @@ type RebirthItemDef = Types.RebirthItemDef
 type RecipeDef = Types.RecipeDef
 type ProductDef = Types.ProductDef
 
--- Replace with real uploaded audio asset ids (see TODO.md)
-local PLACEHOLDER_SOUND_ID = "rbxassetid://0"
 -- Replace with real Developer Product ids from the Creator Dashboard (see TODO.md)
 local PLACEHOLDER_PRODUCT_ID = 0
+
+-- Built-in Roblox engine sounds (always available, no upload needed). Each key
+-- gets a unique identity through the sound + a per-key pitch. Uploading bespoke
+-- audio later just means swapping these ids (see TODO.md).
+local SND = {
+    Click = "rbxasset://sounds/clickfast.wav",
+    Snap = "rbxasset://sounds/snap.wav",
+    Ping = "rbxasset://sounds/electronicpingshort.wav",
+    Bass = "rbxasset://sounds/bass.wav",
+    Shing = "rbxasset://sounds/unsheath.wav",
+    Splat = "rbxasset://sounds/splat.wav",
+    Water = "rbxasset://sounds/impact_water.mp3",
+    Slash = "rbxasset://sounds/swordslash.wav",
+    Lunge = "rbxasset://sounds/swordlunge.wav",
+    Uuhhh = "rbxasset://sounds/uuhhh.mp3",
+}
 
 local Config = {}
 
@@ -99,102 +113,65 @@ for _, def in Config.RARITIES do
 end
 
 --------------------------------------------------------------------------------
--- Key catalog ("SOUNDS"): keyId -> { name, soundAssetId, rarity }
+-- Key catalog ("SOUNDS"): keyId -> { name, soundAssetId, soundPitch, rarity }
 --------------------------------------------------------------------------------
+
+local function key(keyId: string, name: string, rarity: RarityName, soundAssetId: string, soundPitch: number): KeyDef
+    return { keyId = keyId, name = name, rarity = rarity, soundAssetId = soundAssetId, soundPitch = soundPitch }
+end
+
+local function fusionKey(
+    keyId: string,
+    name: string,
+    rarity: RarityName,
+    soundAssetId: string,
+    soundPitch: number
+): KeyDef
+    local def = key(keyId, name, rarity, soundAssetId, soundPitch)
+    def.fusionOnly = true
+    return def
+end
+
 Config.SOUNDS = {
     -- Common
-    key_q = { keyId = "key_q", name = "Q Key", soundAssetId = PLACEHOLDER_SOUND_ID, rarity = "Common" :: RarityName },
-    key_w = { keyId = "key_w", name = "W Key", soundAssetId = PLACEHOLDER_SOUND_ID, rarity = "Common" :: RarityName },
-    key_e = { keyId = "key_e", name = "E Key", soundAssetId = PLACEHOLDER_SOUND_ID, rarity = "Common" :: RarityName },
-    key_s = { keyId = "key_s", name = "S Key", soundAssetId = PLACEHOLDER_SOUND_ID, rarity = "Common" :: RarityName },
+    key_q = key("key_q", "Q Key", "Common", SND.Click, 1),
+    key_w = key("key_w", "W Key", "Common", SND.Click, 1.15),
+    key_e = key("key_e", "E Key", "Common", SND.Click, 1.3),
+    key_s = key("key_s", "S Key", "Common", SND.Snap, 1),
     -- Uncommon
-    key_a = { keyId = "key_a", name = "A Key", soundAssetId = PLACEHOLDER_SOUND_ID, rarity = "Uncommon" :: RarityName },
-    key_d = { keyId = "key_d", name = "D Key", soundAssetId = PLACEHOLDER_SOUND_ID, rarity = "Uncommon" :: RarityName },
-    key_r = { keyId = "key_r", name = "R Key", soundAssetId = PLACEHOLDER_SOUND_ID, rarity = "Uncommon" :: RarityName },
+    key_a = key("key_a", "A Key", "Uncommon", SND.Snap, 1.2),
+    key_d = key("key_d", "D Key", "Uncommon", SND.Ping, 1),
+    key_r = key("key_r", "R Key", "Uncommon", SND.Ping, 1.25),
     -- Rare
-    key_shift = {
-        keyId = "key_shift",
-        name = "Shift Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Rare" :: RarityName,
-    },
-    key_tab = {
-        keyId = "key_tab",
-        name = "Tab Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Rare" :: RarityName,
-    },
+    key_shift = key("key_shift", "Shift Key", "Rare", SND.Bass, 1.2),
+    key_tab = key("key_tab", "Tab Key", "Rare", SND.Bass, 0.9),
     -- Epic
-    key_enter = {
-        keyId = "key_enter",
-        name = "Enter Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Epic" :: RarityName,
-    },
-    key_backspace = {
-        keyId = "key_backspace",
-        name = "Backspace Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Epic" :: RarityName,
-    },
+    key_enter = key("key_enter", "Enter Key", "Epic", SND.Shing, 1.1),
+    key_backspace = key("key_backspace", "Backspace Key", "Epic", SND.Splat, 1),
     -- Mythic
-    key_space = {
-        keyId = "key_space",
-        name = "Spacebar",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Mythic" :: RarityName,
-    },
+    key_space = key("key_space", "Spacebar", "Mythic", SND.Water, 1),
     -- Legendary
-    key_escape = {
-        keyId = "key_escape",
-        name = "Escape Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Legendary" :: RarityName,
-    },
+    key_escape = key("key_escape", "Escape Key", "Legendary", SND.Slash, 0.9),
     -- Secret
-    key_any = {
-        keyId = "key_any",
-        name = "The Any Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Secret" :: RarityName,
-    },
+    key_any = key("key_any", "The Any Key", "Secret", SND.Uuhhh, 1),
     -- TheRarest (unique across all servers)
-    key_therarest = {
-        keyId = "key_therarest",
-        name = "The Rarest Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "TheRarest" :: RarityName,
-    },
+    key_therarest = key("key_therarest", "The Rarest Key", "TheRarest", SND.Lunge, 0.7),
     -- Fusion-only outputs (never spawn in the forest)
-    key_fused_brass = {
-        keyId = "key_fused_brass",
-        name = "Brass Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Rare" :: RarityName,
-        fusionOnly = true,
-    },
-    key_fused_silver = {
-        keyId = "key_fused_silver",
-        name = "Silver Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Epic" :: RarityName,
-        fusionOnly = true,
-    },
-    key_omega = {
-        keyId = "key_omega",
-        name = "Omega Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Legendary" :: RarityName,
-        fusionOnly = true,
-    },
-    key_void = {
-        keyId = "key_void",
-        name = "Void Key",
-        soundAssetId = PLACEHOLDER_SOUND_ID,
-        rarity = "Secret" :: RarityName,
-        fusionOnly = true,
-    },
+    key_fused_brass = fusionKey("key_fused_brass", "Brass Key", "Rare", SND.Snap, 0.7),
+    key_fused_silver = fusionKey("key_fused_silver", "Silver Key", "Epic", SND.Shing, 0.85),
+    key_omega = fusionKey("key_omega", "Omega Key", "Legendary", SND.Lunge, 1.1),
+    key_void = fusionKey("key_void", "Void Key", "Secret", SND.Water, 0.55),
 } :: { [string]: KeyDef }
+
+--------------------------------------------------------------------------------
+-- UI feedback sounds (client-side toasts and inputs)
+--------------------------------------------------------------------------------
+Config.UI_SOUNDS = {
+    Success = { soundAssetId = SND.Ping, soundPitch = 1.3 },
+    Error = { soundAssetId = SND.Bass, soundPitch = 0.6 },
+    Theft = { soundAssetId = SND.Slash, soundPitch = 1 },
+    Info = { soundAssetId = SND.Click, soundPitch = 1 },
+} :: { [string]: { soundAssetId: string, soundPitch: number } }
 
 --------------------------------------------------------------------------------
 -- Economy
@@ -230,6 +207,8 @@ Config.CARRY = {
 Config.MELEE = {
     Range = 9, -- max server-verified distance attacker -> victim
     Cooldown = 1.5,
+    SwingSoundId = SND.Slash, -- local swing feedback on the attacker's client
+    SwingPitch = 1.2,
 }
 
 --------------------------------------------------------------------------------
@@ -388,12 +367,25 @@ Config.SOUND_FLOOR = {
 }
 
 --------------------------------------------------------------------------------
+-- Procedural forest decor (used when the map provides no Workspace/Forest)
+--------------------------------------------------------------------------------
+Config.MAP = {
+    Seed = 1337, -- deterministic decor layout
+    TreeCount = 70,
+    RockCount = 24,
+    DecorKeyCount = 10, -- giant half-buried decorative keycaps
+    InnerRadius = 25, -- keep the cauldron clearing open
+    OuterRadius = 185, -- stay inside the base ring
+    BaseClearance = 32, -- no decor closer than this to a base center
+}
+
+--------------------------------------------------------------------------------
 -- Monetization (Developer Products)
 --------------------------------------------------------------------------------
 Config.PRODUCTS = {
-    { id = "coins_small", productId = PLACEHOLDER_PRODUCT_ID, grantCoins = 1000 },
-    { id = "coins_medium", productId = PLACEHOLDER_PRODUCT_ID, grantCoins = 6000 },
-    { id = "coins_large", productId = PLACEHOLDER_PRODUCT_ID, grantCoins = 15000 },
+    { id = "coins_small", name = "Pouch of Coins", productId = PLACEHOLDER_PRODUCT_ID, grantCoins = 1000 },
+    { id = "coins_medium", name = "Bag of Coins", productId = PLACEHOLDER_PRODUCT_ID, grantCoins = 6000 },
+    { id = "coins_large", name = "Chest of Coins", productId = PLACEHOLDER_PRODUCT_ID, grantCoins = 15000 },
 } :: { ProductDef }
 
 return Config

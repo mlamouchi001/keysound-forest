@@ -32,3 +32,15 @@ Décisions standards du genre (Steal a Brainrot / Grow a Garden) prises sans blo
 - **X-ray et détecteurs** : rendu purement client (les données nécessaires sont déjà
   répliquées par Roblox). Un exploiteur peut se les donner visuellement — assumé,
   aucun avantage serveur n'en découle.
+- **Sons via assets intégrés du moteur** (`rbxasset://sounds/…`) plutôt que des
+  placeholders muets : chaque touche obtient une voix distincte par la paire
+  (son de base, `soundPitch`). Aucune dépendance à un upload ; les ids restent
+  remplaçables un par un dans `Config.SOUNDS` pour la version finale.
+- **Décor procédural déterministe** (MapService, seed fixe dans `Config.MAP`) :
+  arbres/rochers/touches géantes décoratives générés au boot si `Workspace/Forest`
+  n'existe pas. Une map construite à la main dans Studio (dossier `Forest`)
+  désactive automatiquement la génération.
+- **Leaderstats natifs** (Coins/Rebirths) + valeur totale de la base affichée sur
+  son billboard — boucle de compétition standard du genre.
+- **Boutique Robux** : les produits avec `productId = 0` s'affichent "Soon" et sont
+  inactifs ; ils s'activent seuls une fois les vrais ids Developer Products remplis.

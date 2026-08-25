@@ -5,6 +5,7 @@
 
 local SERVICE_ORDER = {
     "DataService",
+    "MapService",
     "CarryService",
     "BaseService",
     "KeySpawnService",

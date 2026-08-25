@@ -1,9 +1,13 @@
-# TODO — placeholders à remplacer après publication
+# TODO — finitions après publication
 
-## Sons à uploader sur le Creator Hub (Audio)
+## Sons des touches — ✅ audibles dès maintenant (upgrade optionnel)
 
-Chaque entrée de `Config.SOUNDS` utilise `PLACEHOLDER_SOUND_ID` (`rbxassetid://0`).
-Uploader un son satisfaisant unique par touche, puis remplacer l'id dans
+Le jeu utilise désormais les **sons intégrés du moteur Roblox** (`rbxasset://sounds/…`,
+toujours disponibles, aucun upload requis), différenciés par un **pitch unique par
+touche** (`soundPitch` dans `Config.SOUNDS`). Le jeu est donc 100 % sonore tel quel.
+
+Optionnel (recommandé pour la version finale) : uploader des sons sur le Creator Hub
+et remplacer `soundAssetId` par touche dans
 [src/shared/Config.luau](src/shared/Config.luau) :
 
 | keyId | Nom | Rareté | Asset ID à remplir |
@@ -28,18 +32,12 @@ Uploader un son satisfaisant unique par touche, puis remplacer l'id dans
 | key_omega | Omega Key | Legendary (fusion) | |
 | key_void | Void Key | Secret (fusion) | |
 
-## Sons UI à uploader
+## Sons UI — ✅ fonctionnels (upgrade optionnel)
 
-`src/client/Notifications.luau` (`UI_SOUND_IDS`) utilise des placeholders :
+Les toasts jouent les sons intégrés définis dans `Config.UI_SOUNDS`
+(Success/Error/Theft/Info). Remplaçables par des uploads au même endroit.
 
-| Kind | Usage | Asset ID à remplir |
-|---|---|---|
-| Success | achat/dépôt/fusion réussis | |
-| Error | action refusée | |
-| Theft | vol subi / touche tombée | |
-| Info | messages neutres | |
-
-## Developer Products à créer (Creator Dashboard → Monetization)
+## Developer Products à créer — ⚠️ SEUL vrai bloquant restant (Creator Dashboard → Monetization)
 
 `Config.PRODUCTS` utilise `PLACEHOLDER_PRODUCT_ID` (`0`). Créer les produits puis
 reporter leurs ids :

@@ -18,6 +18,8 @@ export type KeyDef = {
     keyId: string,
     name: string,
     soundAssetId: string,
+    -- playback speed giving each key a distinct voice on shared base sounds
+    soundPitch: number?,
     rarity: RarityName,
     -- fusionOnly keys never spawn in the forest; they only come out of the cauldron
     fusionOnly: boolean?,
@@ -47,6 +49,7 @@ export type RecipeDef = {
 
 export type ProductDef = {
     id: string,
+    name: string,
     productId: number,
     grantCoins: number,
 }

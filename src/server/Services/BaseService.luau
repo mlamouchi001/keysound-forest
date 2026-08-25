@@ -238,6 +238,24 @@ end
 
 local removeDisplay: (base: BaseState, instanceId: string) -> ()
 
+-- Total shop value of the keys stored in a base, shown on the base billboard
+local function updateBaseValue(base: BaseState)
+    local owner = base.owner
+    local data = if owner then DataService.GetData(owner) else nil
+    if data == nil then
+        base.model:SetAttribute("BaseValue", nil)
+        return
+    end
+    local total = 0
+    for _, keyInstance in data.Keys do
+        local keyDef = Config.SOUNDS[keyInstance.keyId]
+        if keyDef ~= nil then
+            total += Config.RarityByName[keyDef.rarity].basePrice
+        end
+    end
+    base.model:SetAttribute("BaseValue", total)
+end
+
 -- profile -> hand. Owner withdraws freely; a thief must get past the barrier.
 local function onDisplayTriggered(base: BaseState, part: Part, actor: Player)
     if part:GetAttribute("Busy") == true or part.Parent == nil then
@@ -303,6 +321,7 @@ local function onDisplayTriggered(base: BaseState, part: Part, actor: Player)
     else
         notify(actor, "Info", `You picked up your {keyName}.`)
     end
+    updateBaseValue(base)
     DataService.Replicate(owner)
 end
 
@@ -399,6 +418,7 @@ function BaseService.SyncDisplays(player: Player)
             createDisplay(base, keyInstance)
         end
     end
+    updateBaseValue(base)
 end
 
 --------------------------------------------------------------------------------
@@ -442,6 +462,7 @@ local function onDepositTriggered(base: BaseState, player: Player)
     }
     data.Keys[entry.instanceId] = keyInstance
     createDisplay(base, keyInstance)
+    updateBaseValue(base)
     DataService.Replicate(player)
     notify(player, "Success", `{Config.SOUNDS[entry.keyId].name} is now safe in your base!`)
 end
@@ -486,6 +507,7 @@ local function assignBase(player: Player, data: Types.ProfileData)
     for _, keyInstance in data.Keys do
         createDisplay(base, keyInstance)
     end
+    updateBaseValue(base)
 
     baseOf[player] = base
     teleportToBase(player, base)
@@ -502,6 +524,7 @@ local function releaseBase(player: Player)
     base.model:SetAttribute("OwnerName", nil)
     base.model:SetAttribute("BarrierClosedUntil", nil)
     base.model:SetAttribute("BarrierCooldownUntil", nil)
+    base.model:SetAttribute("BaseValue", nil)
     applyBarrierPhysics(base, false)
     base.depositPad.Color = Color3.fromRGB(90, 90, 90)
     for instanceId in base.displays do

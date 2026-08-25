@@ -13,6 +13,7 @@ local MODULE_ORDER = {
     "HUD",
     "ShopUI",
     "CauldronUI",
+    "CoinShopUI",
     "Notifications",
 }
 

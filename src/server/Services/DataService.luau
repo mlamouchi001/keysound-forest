@@ -127,10 +127,32 @@ local function buildSnapshot(data: ProfileData): ProfileSnapshot
     }
 end
 
+-- Built-in player list stats (Coins / Rebirths), visible to everyone
+local function updateLeaderstats(player: Player, data: ProfileData)
+    local leaderstats = player:FindFirstChild("leaderstats")
+    if leaderstats == nil then
+        leaderstats = Instance.new("Folder")
+        leaderstats.Name = "leaderstats"
+
+        local coins = Instance.new("IntValue")
+        coins.Name = "Coins"
+        coins.Parent = leaderstats
+
+        local rebirths = Instance.new("IntValue")
+        rebirths.Name = "Rebirths"
+        rebirths.Parent = leaderstats
+
+        leaderstats.Parent = player
+    end
+    (leaderstats:FindFirstChild("Coins") :: IntValue).Value = data.Coins;
+    (leaderstats:FindFirstChild("Rebirths") :: IntValue).Value = data.Rebirths
+end
+
 -- Call after every server-side mutation of profile.Data so the UI stays fresh.
 function DataService.Replicate(player: Player)
     local data = DataService.GetData(player)
     if data ~= nil then
+        updateLeaderstats(player, data)
         Remotes.ProfileChanged:FireClient(player, buildSnapshot(data))
     end
 end
