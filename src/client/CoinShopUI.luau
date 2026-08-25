@@ -24,8 +24,8 @@ function CoinShopUI.Start()
     screenGui.Parent = playerGui
 
     local toggle = Instance.new("TextButton")
-    toggle.Size = UDim2.fromOffset(120, 56)
-    toggle.Position = UDim2.new(0, 396, 1, -68)
+    toggle.Size = UDim2.fromOffset(100, 56)
+    toggle.Position = UDim2.new(0, 12, 0.28, 128)
     toggle.Text = "💎 Coins"
     toggle.TextScaled = true
     toggle.Font = Enum.Font.GothamBold
@@ -38,8 +38,8 @@ function CoinShopUI.Start()
 
     local panel = Instance.new("Frame")
     panel.Size = UDim2.fromOffset(300, 240)
-    panel.Position = UDim2.new(0, 396, 1, -80)
-    panel.AnchorPoint = Vector2.new(0, 1)
+    panel.Position = UDim2.new(0, 120, 0.28, 128)
+    panel.AnchorPoint = Vector2.new(0, 0)
     panel.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
     panel.BackgroundTransparency = 0.1
     panel.Visible = false

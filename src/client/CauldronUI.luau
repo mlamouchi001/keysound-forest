@@ -5,6 +5,7 @@
 -- distance to the cauldron).
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -69,6 +70,8 @@ local function recipeText(recipe: Types.RecipeDef): string
     return `{table.concat(parts, " + ")} → {output.name}`
 end
 
+-- No toggle button: the panel opens by interacting with any cauldron in the
+-- world (the central one or the one inside each base).
 local function makeUi(): (Frame, ScrollingFrame)
     local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
@@ -77,23 +80,10 @@ local function makeUi(): (Frame, ScrollingFrame)
     screenGui.ResetOnSpawn = false
     screenGui.Parent = playerGui
 
-    local toggle = Instance.new("TextButton")
-    toggle.Size = UDim2.fromOffset(120, 56)
-    toggle.Position = UDim2.new(0, 268, 1, -68)
-    toggle.Text = "⚗️ Fuse"
-    toggle.TextScaled = true
-    toggle.Font = Enum.Font.GothamBold
-    toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
-    toggle.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
-    local toggleCorner = Instance.new("UICorner")
-    toggleCorner.CornerRadius = UDim.new(0, 12)
-    toggleCorner.Parent = toggle
-    toggle.Parent = screenGui
-
     local panel = Instance.new("Frame")
-    panel.Size = UDim2.new(0, 360, 0.55, 0)
-    panel.Position = UDim2.new(0, 268, 1, -80)
-    panel.AnchorPoint = Vector2.new(0, 1)
+    panel.Size = UDim2.new(0, 380, 0.55, 0)
+    panel.Position = UDim2.fromScale(0.5, 0.5)
+    panel.AnchorPoint = Vector2.new(0.5, 0.5)
     panel.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
     panel.BackgroundTransparency = 0.1
     panel.Visible = false
@@ -103,13 +93,29 @@ local function makeUi(): (Frame, ScrollingFrame)
     panel.Parent = screenGui
 
     local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, 0, 0, 40)
+    title.Size = UDim2.new(1, -48, 0, 40)
     title.BackgroundTransparency = 1
-    title.Text = "Cauldron — fuse near it!"
+    title.Text = "⚗️ Chaudron"
     title.TextScaled = true
     title.Font = Enum.Font.GothamBold
     title.TextColor3 = Color3.fromRGB(255, 255, 255)
     title.Parent = panel
+
+    local closeButton = Instance.new("TextButton")
+    closeButton.Size = UDim2.fromOffset(36, 36)
+    closeButton.Position = UDim2.new(1, -42, 0, 4)
+    closeButton.Text = "✕"
+    closeButton.TextScaled = true
+    closeButton.Font = Enum.Font.GothamBold
+    closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    closeButton.BackgroundColor3 = Color3.fromRGB(200, 70, 70)
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(0, 10)
+    closeCorner.Parent = closeButton
+    closeButton.Activated:Connect(function()
+        panel.Visible = false
+    end)
+    closeButton.Parent = panel
 
     local list = Instance.new("ScrollingFrame")
     list.Size = UDim2.new(1, -8, 1, -48)
@@ -124,10 +130,6 @@ local function makeUi(): (Frame, ScrollingFrame)
     layout.Padding = UDim.new(0, 6)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Parent = list
-
-    toggle.Activated:Connect(function()
-        panel.Visible = not panel.Visible
-    end)
 
     return panel, list
 end
@@ -196,12 +198,19 @@ local function rebuild(list: ScrollingFrame, snapshot: Types.ProfileSnapshot)
 end
 
 function CauldronUI.Start()
-    local _panel, list = makeUi()
+    local panel, list = makeUi()
     if ClientState.Snapshot ~= nil then
         rebuild(list, ClientState.Snapshot :: Types.ProfileSnapshot)
     end
     ClientState.Changed:Connect(function(snapshot: Types.ProfileSnapshot)
         rebuild(list, snapshot)
+    end)
+
+    -- Open the panel when the local player triggers any cauldron prompt
+    ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
+        if player == Players.LocalPlayer and prompt.ObjectText == "Cauldron" then
+            panel.Visible = true
+        end
     end)
 end
 

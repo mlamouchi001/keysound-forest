@@ -24,6 +24,21 @@ local function notify(player: Player, kind: string, message: string)
     Remotes.Notify:FireClient(player, { kind = kind, message = message })
 end
 
+-- Every base also holds a "Cauldron" part (BaseService); fusing works next to
+-- any of them
+local function nearestCauldronDistance(position: Vector3): number
+    local best = (position - cauldronPart.Position).Magnitude
+    local basesFolder = Workspace:FindFirstChild("Bases")
+    if basesFolder ~= nil then
+        for _, descendant in basesFolder:GetDescendants() do
+            if descendant.Name == "Cauldron" and descendant:IsA("BasePart") then
+                best = math.min(best, (position - descendant.Position).Magnitude)
+            end
+        end
+    end
+    return best
+end
+
 -- FuseRecipe(recipeId: string, inputInstanceIds: {string}) — hostile payload.
 local function onFuseRecipe(player: Player, recipeId: unknown, inputInstanceIds: unknown)
     -- 1. Types and bounds
@@ -61,14 +76,14 @@ local function onFuseRecipe(player: Player, recipeId: unknown, inputInstanceIds:
         return
     end
 
-    -- 3. Server-side distance to the cauldron
+    -- 3. Server-side distance to the NEAREST cauldron (central or in a base)
     local character = player.Character
     local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
     if root == nil or not root:IsA("BasePart") then
         return
     end
-    if (root.Position - cauldronPart.Position).Magnitude > Config.CAULDRON.InteractRange * DISTANCE_TOLERANCE then
-        notify(player, "Error", "Get closer to the cauldron.")
+    if nearestCauldronDistance(root.Position) > Config.CAULDRON.InteractRange * DISTANCE_TOLERANCE then
+        notify(player, "Error", "Get closer to a cauldron.")
         return
     end
 
@@ -126,6 +141,14 @@ function CauldronService.Init()
     cauldronPart.Material = Enum.Material.Metal
     cauldronPart.Anchored = true
     cauldronPart.Parent = Workspace
+
+    -- Triggering the prompt opens the fusion menu client-side (CauldronUI)
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.ActionText = "Fuse keys"
+    prompt.ObjectText = "Cauldron"
+    prompt.MaxActivationDistance = Config.CAULDRON.InteractRange
+    prompt.RequiresLineOfSight = false
+    prompt.Parent = cauldronPart
 
     Remotes.FuseRecipe.OnServerEvent:Connect(onFuseRecipe)
 end

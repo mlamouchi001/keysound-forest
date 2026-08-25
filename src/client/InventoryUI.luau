@@ -28,9 +28,9 @@ local function makeUi(): (Frame, ScrollingFrame, TextButton)
 
     local toggle = Instance.new("TextButton")
     toggle.Name = "Toggle"
-    toggle.Size = UDim2.fromOffset(120, 56)
-    toggle.Position = UDim2.new(0, 12, 1, -68)
-    toggle.Text = "🎹 Keys"
+    toggle.Size = UDim2.fromOffset(100, 56)
+    toggle.Position = UDim2.new(0, 12, 0.28, 0)
+    toggle.Text = "🎵 Son"
     toggle.TextScaled = true
     toggle.Font = Enum.Font.GothamBold
     toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -42,9 +42,9 @@ local function makeUi(): (Frame, ScrollingFrame, TextButton)
 
     local panel = Instance.new("Frame")
     panel.Name = "Panel"
-    panel.Size = UDim2.new(0, PANEL_WIDTH, 0.6, 0)
-    panel.Position = UDim2.new(0, 12, 1, -80)
-    panel.AnchorPoint = Vector2.new(0, 1)
+    panel.Size = UDim2.new(0, PANEL_WIDTH, 0.55, 0)
+    panel.Position = UDim2.new(0, 120, 0.25, 0)
+    panel.AnchorPoint = Vector2.new(0, 0)
     panel.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
     panel.BackgroundTransparency = 0.1
     panel.Visible = false
@@ -90,7 +90,7 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
             child:Destroy()
         end
     end
-    toggle.Text = `🎹 Keys ({#snapshot.Keys})`
+    toggle.Text = `🎵 Son ({#snapshot.Keys})`
 
     for order, keyInstance in snapshot.Keys do
         local keyDef = Config.SOUNDS[keyInstance.keyId]

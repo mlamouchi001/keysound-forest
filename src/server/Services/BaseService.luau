@@ -241,6 +241,26 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     soundStation.CFrame = cframe * CFrame.new(-10, floorTop + 1.5, halfZ - 8)
     soundStation.Parent = model
 
+    -- Personal cauldron: triggering its prompt opens the fusion menu on the
+    -- player's client (CauldronUI); the fusion itself is validated server-side
+    -- against the NEAREST cauldron (CauldronService)
+    local baseCauldron = Instance.new("Part")
+    baseCauldron.Name = "Cauldron"
+    baseCauldron.Shape = Enum.PartType.Cylinder
+    baseCauldron.Size = Vector3.new(4, 6, 6)
+    baseCauldron.Color = Color3.fromRGB(40, 40, 45)
+    baseCauldron.Material = Enum.Material.Metal
+    baseCauldron.Anchored = true
+    baseCauldron.CFrame = cframe * CFrame.new(10, floorTop + 2, halfZ - 8) * CFrame.Angles(0, 0, math.pi / 2)
+    baseCauldron.Parent = model
+    makeSign(baseCauldron, "⚗️ FUSE", Color3.fromRGB(200, 140, 255))
+    local cauldronPrompt = Instance.new("ProximityPrompt")
+    cauldronPrompt.ActionText = "Fuse keys"
+    cauldronPrompt.ObjectText = "Cauldron" -- CauldronUI listens for this tag
+    cauldronPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+    cauldronPrompt.RequiresLineOfSight = false
+    cauldronPrompt.Parent = baseCauldron
+
     makeSign(depositPad, "💰 DEPOSIT", Color3.fromRGB(120, 230, 150))
     makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
     makeSign(soundStation, "🎵 SOUND", Color3.fromRGB(140, 180, 255))

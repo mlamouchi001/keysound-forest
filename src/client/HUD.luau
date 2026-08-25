@@ -50,6 +50,19 @@ local function makeButton(parent: Instance, position: UDim2, size: UDim2, text: 
     return button
 end
 
+-- 1234567 -> "1,234,567"
+local function formatMoney(amount: number): string
+    local formatted = tostring(math.floor(amount))
+    while true do
+        local replacements
+        formatted, replacements = formatted:gsub("^(%d+)(%d%d%d)", "%1,%2")
+        if replacements == 0 then
+            break
+        end
+    end
+    return formatted
+end
+
 local function findMyBase(): Model?
     local basesFolder = Workspace:FindFirstChild("Bases")
     if basesFolder == nil then
@@ -72,29 +85,33 @@ function HUD.Start()
     screenGui.Parent = playerGui
 
     -- Top bar
-    local coinsLabel = makeLabel(screenGui, UDim2.new(0.5, -230, 0, 8), UDim2.fromOffset(150, 40))
-    local rebirthLabel = makeLabel(screenGui, UDim2.new(0.5, -70, 0, 8), UDim2.fromOffset(140, 40))
-    local equippedLabel = makeLabel(screenGui, UDim2.new(0.5, 80, 0, 8), UDim2.fromOffset(180, 40))
+    local rebirthLabel = makeLabel(screenGui, UDim2.new(0.5, -170, 0, 8), UDim2.fromOffset(140, 40))
+    local equippedLabel = makeLabel(screenGui, UDim2.new(0.5, -20, 0, 8), UDim2.fromOffset(180, 40))
+
+    -- Big money counter, bottom-left (Steal-a-Brainrot style)
+    local moneyLabel = Instance.new("TextLabel")
+    moneyLabel.Size = UDim2.fromOffset(260, 52)
+    moneyLabel.Position = UDim2.new(0, 14, 1, -66)
+    moneyLabel.BackgroundTransparency = 1
+    moneyLabel.TextXAlignment = Enum.TextXAlignment.Left
+    moneyLabel.TextScaled = true
+    moneyLabel.Font = Enum.Font.GothamBlack
+    moneyLabel.TextColor3 = Color3.fromRGB(90, 230, 100)
+    moneyLabel.TextStrokeTransparency = 0.3
+    moneyLabel.Text = "$0"
+    moneyLabel.Parent = screenGui
 
     -- Action buttons (right column, above cape/snipe)
-    local rebirthButton = makeButton(screenGui, UDim2.new(1, -122, 0.5, -180), UDim2.fromOffset(110, 52), "♻ Rebirth")
     local barrierButton =
         makeButton(screenGui, UDim2.new(1, -122, 0.5, -120), UDim2.fromOffset(110, 52), "🛡 Barrier")
 
-    rebirthButton.Activated:Connect(function()
-        Remotes.DoRebirth:FireServer()
-    end)
     barrierButton.Activated:Connect(function()
         Remotes.CloseBarrier:FireServer()
     end)
 
     local function refresh(snapshot: Types.ProfileSnapshot)
-        coinsLabel.Text = `💰 {snapshot.Coins}`
+        moneyLabel.Text = `${formatMoney(snapshot.Coins)}`
         rebirthLabel.Text = `♻ {snapshot.Rebirths} (x{snapshot.IncomeMultiplier})`
-        rebirthButton.Text = `♻ Rebirth\n{snapshot.RebirthCost}`
-        rebirthButton.BackgroundColor3 = if snapshot.Coins >= snapshot.RebirthCost
-            then Color3.fromRGB(80, 180, 100)
-            else Color3.fromRGB(60, 60, 75)
 
         local equippedText = "🎵 —"
         if snapshot.EquippedInstanceId ~= nil then
