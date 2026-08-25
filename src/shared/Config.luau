@@ -353,7 +353,7 @@ Config.SPAWN = {
 Config.BASES = {
     Count = 8, -- procedural fallback when Workspace/Bases is absent
     SlotCount = 12, -- key display pedestals per base
-    RingRadius = 200, -- procedural placement radius around the forest
+    RingRadius = 240, -- procedural placement radius around the forest
 }
 
 --------------------------------------------------------------------------------
@@ -371,14 +371,14 @@ Config.SOUND_FLOOR = {
 --------------------------------------------------------------------------------
 Config.MAP = {
     Seed = 1337, -- deterministic decor layout
-    TreeCount = 220,
+    TreeCount = 300,
     TreeMinHeight = 16, -- trunk height range (studs)
     TreeMaxHeight = 40,
-    RockCount = 40,
-    DecorKeyCount = 12, -- giant half-buried decorative keycaps
+    RockCount = 50,
+    DecorKeyCount = 14, -- giant half-buried decorative keycaps
     InnerRadius = 25, -- keep the cauldron clearing open
-    OuterRadius = 185, -- stay inside the base ring
-    BaseClearance = 32, -- no decor closer than this to a base center
+    OuterRadius = 220, -- stay inside the base ring
+    BaseClearance = 36, -- no decor closer than this to a base center
 }
 
 --------------------------------------------------------------------------------

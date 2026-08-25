@@ -30,6 +30,7 @@ export type BaseState = {
     slotsFolder: Folder,
     barrierLever: Part,
     soundStation: Part,
+    beacon: Part,
     walls: { Part },
     barrierApplied: boolean,
     owner: Player?,
@@ -138,6 +139,19 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     makeSign(barrierLever, "🛡 BARRIER", Color3.fromRGB(255, 120, 120))
     makeSign(soundStation, "🎵 SOUND", Color3.fromRGB(140, 180, 255))
 
+    -- Tall light beacon so every base is visible from anywhere in the forest.
+    -- Gray = free, green = owned (see assignBase/releaseBase).
+    local beacon = Instance.new("Part")
+    beacon.Name = "Beacon"
+    beacon.Size = Vector3.new(3, 90, 3)
+    beacon.Color = Color3.fromRGB(160, 160, 160)
+    beacon.Material = Enum.Material.Neon
+    beacon.Transparency = 0.35
+    beacon.Anchored = true
+    beacon.CanCollide = false
+    beacon.CFrame = cframe * CFrame.new(0, 45, -18)
+    beacon.Parent = model
+
     -- Four force-field walls around the floor. Open = walk-through; closed =
     -- CanCollide for everyone server-side (the owner's client lets its own
     -- character through locally — see src/client/Barrier.luau; security never
@@ -176,6 +190,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         slotsFolder = slotsFolder,
         barrierLever = barrierLever,
         soundStation = soundStation,
+        beacon = beacon,
         walls = walls,
         barrierApplied = false,
         owner = nil,
@@ -583,6 +598,7 @@ local function assignBase(player: Player, data: Types.ProfileData)
     base.model:SetAttribute("OwnerUserId", player.UserId)
     base.model:SetAttribute("OwnerName", player.DisplayName)
     base.depositPad.Color = Color3.fromRGB(80, 200, 120)
+    base.beacon.Color = Color3.fromRGB(80, 220, 120)
 
     for _, keyInstance in data.Keys do
         createDisplay(base, keyInstance)
@@ -607,6 +623,7 @@ local function releaseBase(player: Player)
     base.model:SetAttribute("BaseValue", nil)
     applyBarrierPhysics(base, false)
     base.depositPad.Color = Color3.fromRGB(90, 90, 90)
+    base.beacon.Color = Color3.fromRGB(160, 160, 160)
     for instanceId in base.displays do
         local part = base.displays[instanceId]
         if part ~= nil then
