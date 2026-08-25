@@ -132,35 +132,37 @@ local function fusionKey(
     return def
 end
 
+-- Keys are named after their SOUND (satisfying, ASMR-like), not a letter —
+-- the letter shown on a spawned keycap is random and purely cosmetic.
 Config.SOUNDS = {
     -- Common
-    key_q = key("key_q", "Q Key", "Common", SND.Click, 1),
-    key_w = key("key_w", "W Key", "Common", SND.Click, 1.15),
-    key_e = key("key_e", "E Key", "Common", SND.Click, 1.3),
-    key_s = key("key_s", "S Key", "Common", SND.Snap, 1),
+    key_q = key("key_q", "Clic", "Common", SND.Click, 1),
+    key_w = key("key_w", "Tap", "Common", SND.Click, 1.15),
+    key_e = key("key_e", "Toc", "Common", SND.Click, 1.3),
+    key_s = key("key_s", "Pop", "Common", SND.Snap, 1),
     -- Uncommon
-    key_a = key("key_a", "A Key", "Uncommon", SND.Snap, 1.2),
-    key_d = key("key_d", "D Key", "Uncommon", SND.Ping, 1),
-    key_r = key("key_r", "R Key", "Uncommon", SND.Ping, 1.25),
+    key_a = key("key_a", "Snap", "Uncommon", SND.Snap, 1.2),
+    key_d = key("key_d", "Tick", "Uncommon", SND.Ping, 1),
+    key_r = key("key_r", "Ding", "Uncommon", SND.Ping, 1.25),
     -- Rare
-    key_shift = key("key_shift", "Shift Key", "Rare", SND.Bass, 1.2),
-    key_tab = key("key_tab", "Tab Key", "Rare", SND.Bass, 0.9),
+    key_shift = key("key_shift", "Boom", "Rare", SND.Bass, 1.2),
+    key_tab = key("key_tab", "Bass", "Rare", SND.Bass, 0.9),
     -- Epic
-    key_enter = key("key_enter", "Enter Key", "Epic", SND.Shing, 1.1),
-    key_backspace = key("key_backspace", "Backspace Key", "Epic", SND.Splat, 1),
+    key_enter = key("key_enter", "Shing", "Epic", SND.Shing, 1.1),
+    key_backspace = key("key_backspace", "Splat", "Epic", SND.Splat, 1),
     -- Mythic
-    key_space = key("key_space", "Spacebar", "Mythic", SND.Water, 1),
+    key_space = key("key_space", "Splash", "Mythic", SND.Water, 1),
     -- Legendary
-    key_escape = key("key_escape", "Escape Key", "Legendary", SND.Slash, 0.9),
+    key_escape = key("key_escape", "Slash", "Legendary", SND.Slash, 0.9),
     -- Secret
-    key_any = key("key_any", "The Any Key", "Secret", SND.Uuhhh, 1),
+    key_any = key("key_any", "Bruh", "Secret", SND.Uuhhh, 1),
     -- TheRarest (unique across all servers)
-    key_therarest = key("key_therarest", "The Rarest Key", "TheRarest", SND.Lunge, 0.7),
+    key_therarest = key("key_therarest", "Chocolat", "TheRarest", SND.Lunge, 0.7),
     -- Fusion-only outputs (never spawn in the forest)
-    key_fused_brass = fusionKey("key_fused_brass", "Brass Key", "Rare", SND.Snap, 0.7),
-    key_fused_silver = fusionKey("key_fused_silver", "Silver Key", "Epic", SND.Shing, 0.85),
-    key_omega = fusionKey("key_omega", "Omega Key", "Legendary", SND.Lunge, 1.1),
-    key_void = fusionKey("key_void", "Void Key", "Secret", SND.Water, 0.55),
+    key_fused_brass = fusionKey("key_fused_brass", "Crunch", "Rare", SND.Snap, 0.7),
+    key_fused_silver = fusionKey("key_fused_silver", "Velours", "Epic", SND.Shing, 0.85),
+    key_omega = fusionKey("key_omega", "Omega", "Legendary", SND.Lunge, 1.1),
+    key_void = fusionKey("key_void", "Néant", "Secret", SND.Water, 0.55),
 } :: { [string]: KeyDef }
 
 --------------------------------------------------------------------------------
@@ -341,8 +343,8 @@ Config.SPAWN = {
     IntervalSeconds = 8,
     MaxKeysInWorld = 12,
     -- used only when Workspace/KeySpawns does not provide spawn points
-    ProceduralRadius = 120,
-    ProceduralPointCount = 24,
+    ProceduralRadius = 250,
+    ProceduralPointCount = 40,
     BuyPromptRange = 10,
     UnsoldDespawnSeconds = 60, -- unsold world keys evaporate (TheRarest frees its claim)
 }
@@ -353,7 +355,10 @@ Config.SPAWN = {
 Config.BASES = {
     Count = 8, -- procedural fallback when Workspace/Bases is absent
     SlotCount = 12, -- key display pedestals per base
-    RingRadius = 240, -- procedural placement radius around the forest
+    -- Bases are scattered randomly (seeded), not on a symmetric ring
+    MinRadius = 150,
+    MaxRadius = 280,
+    MinSpacing = 110, -- minimum distance between two base centers
 }
 
 --------------------------------------------------------------------------------
@@ -371,14 +376,21 @@ Config.SOUND_FLOOR = {
 --------------------------------------------------------------------------------
 Config.MAP = {
     Seed = 1337, -- deterministic decor layout
-    TreeCount = 300,
+    TreeCount = 250,
     TreeMinHeight = 16, -- trunk height range (studs)
     TreeMaxHeight = 40,
+    TreeSpacing = 16, -- minimum distance between two trunks
     RockCount = 50,
-    DecorKeyCount = 14, -- giant half-buried decorative keycaps
-    InnerRadius = 25, -- keep the cauldron clearing open
-    OuterRadius = 220, -- stay inside the base ring
-    BaseClearance = 36, -- no decor closer than this to a base center
+    InnerRadius = 20, -- spawn clearing
+    OuterRadius = 300,
+    BaseClearance = 45, -- no decor closer than this to a base center
+    -- The whole play area is paved with giant keyboard keycap tiles
+    KEYFLOOR = {
+        TileSize = 16, -- stud grid pitch
+        Gap = 1, -- spacing between caps (bevel illusion)
+        HalfExtent = 320, -- paved square: -HalfExtent..+HalfExtent
+        LetterChance = 0.15, -- fraction of caps showing a random letter
+    },
 }
 
 --------------------------------------------------------------------------------
