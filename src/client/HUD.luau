@@ -1,14 +1,13 @@
 --!strict
--- HUD: coins, rebirth (with rebirth button), equipped key, barrier button and
--- timer for the player's own base. Pure rendering + requests.
+-- HUD: big $ counter bottom-left, rebirth multiplier and equipped sound on the
+-- top bar. Pure rendering. The barrier is closed in-world (red floor disc in
+-- the base), not from the HUD.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local ClientState = require(script.Parent:WaitForChild("ClientState"))
@@ -34,22 +33,6 @@ local function makeLabel(parent: Instance, position: UDim2, size: UDim2): TextLa
     return label
 end
 
-local function makeButton(parent: Instance, position: UDim2, size: UDim2, text: string): TextButton
-    local button = Instance.new("TextButton")
-    button.Size = size
-    button.Position = position
-    button.Text = text
-    button.TextScaled = true
-    button.Font = Enum.Font.GothamBold
-    button.TextColor3 = Color3.fromRGB(255, 255, 255)
-    button.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 10)
-    corner.Parent = button
-    button.Parent = parent
-    return button
-end
-
 -- 1234567 -> "1,234,567"
 local function formatMoney(amount: number): string
     local formatted = tostring(math.floor(amount))
@@ -61,19 +44,6 @@ local function formatMoney(amount: number): string
         end
     end
     return formatted
-end
-
-local function findMyBase(): Model?
-    local basesFolder = Workspace:FindFirstChild("Bases")
-    if basesFolder == nil then
-        return nil
-    end
-    for _, child in basesFolder:GetChildren() do
-        if child:IsA("Model") and child:GetAttribute("OwnerUserId") == localPlayer.UserId then
-            return child
-        end
-    end
-    return nil
 end
 
 function HUD.Start()
@@ -101,14 +71,6 @@ function HUD.Start()
     moneyLabel.Text = "$0"
     moneyLabel.Parent = screenGui
 
-    -- Action buttons (right column, above cape/snipe)
-    local barrierButton =
-        makeButton(screenGui, UDim2.new(1, -122, 0.5, -120), UDim2.fromOffset(110, 52), "🛡 Barrier")
-
-    barrierButton.Activated:Connect(function()
-        Remotes.CloseBarrier:FireServer()
-    end)
-
     local function refresh(snapshot: Types.ProfileSnapshot)
         moneyLabel.Text = `${formatMoney(snapshot.Coins)}`
         rebirthLabel.Text = `♻ {snapshot.Rebirths} (x{snapshot.IncomeMultiplier})`
@@ -132,32 +94,6 @@ function HUD.Start()
         refresh(ClientState.Snapshot :: Types.ProfileSnapshot)
     end
     ClientState.Changed:Connect(refresh)
-
-    -- Barrier button state loop (reads replicated base attributes)
-    task.spawn(function()
-        while true do
-            local base = findMyBase()
-            if base == nil then
-                barrierButton.Text = "🛡 Barrier"
-                barrierButton.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
-            else
-                local now = Workspace:GetServerTimeNow()
-                local closedUntil = base:GetAttribute("BarrierClosedUntil")
-                local cooldownUntil = base:GetAttribute("BarrierCooldownUntil")
-                if typeof(closedUntil) == "number" and now < closedUntil then
-                    barrierButton.Text = `🔒 {math.ceil(closedUntil - now)}s`
-                    barrierButton.BackgroundColor3 = Color3.fromRGB(80, 140, 220)
-                elseif typeof(cooldownUntil) == "number" and now < cooldownUntil then
-                    barrierButton.Text = `⏳ {math.ceil(cooldownUntil - now)}s`
-                    barrierButton.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
-                else
-                    barrierButton.Text = "🛡 Close"
-                    barrierButton.BackgroundColor3 = Color3.fromRGB(80, 180, 100)
-                end
-            end
-            task.wait(0.5)
-        end
-    end)
 end
 
 return HUD
