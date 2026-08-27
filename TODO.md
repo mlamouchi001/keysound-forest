@@ -10,27 +10,23 @@ Optionnel (recommandé pour la version finale) : uploader des sons sur le Creato
 et remplacer `soundAssetId` par touche dans
 [src/shared/Config.luau](src/shared/Config.luau) :
 
-| keyId | Nom | Rareté | Asset ID à remplir |
+| keyId | Nom (texture sonore) | Rareté | Asset ID à remplir |
 |---|---|---|---|
-| key_q | Q Key | Common | |
-| key_w | W Key | Common | |
-| key_e | E Key | Common | |
-| key_s | S Key | Common | |
-| key_a | A Key | Uncommon | |
-| key_d | D Key | Uncommon | |
-| key_r | R Key | Uncommon | |
-| key_shift | Shift Key | Rare | |
-| key_tab | Tab Key | Rare | |
-| key_enter | Enter Key | Epic | |
-| key_backspace | Backspace Key | Epic | |
-| key_space | Spacebar | Mythic | |
-| key_escape | Escape Key | Legendary | |
-| key_any | The Any Key | Secret | |
-| key_therarest | The Rarest Key | TheRarest | |
-| key_fused_brass | Brass Key | Rare (fusion) | |
-| key_fused_silver | Silver Key | Epic (fusion) | |
-| key_omega | Omega Key | Legendary (fusion) | |
-| key_void | Void Key | Secret (fusion) | |
+| key_clicky | Clicky | Common | |
+| key_bulle | Bulle | Uncommon | |
+| key_eau | Eau | Rare | |
+| key_neige | Neige | Epic | |
+| key_bonbons | Bonbons | Mythic | |
+| key_lave | Lave | Legendary | |
+| key_miel | Miel | Secret | |
+| key_chocolat | Chocolat | TheRarest | |
+| key_caramel | Caramel | Rare (fusion) | |
+| key_glace | Glace | Epic (fusion) | |
+| key_magma | Magma | Legendary (fusion) | |
+| key_choco_noir | Choco Noir | Secret (fusion) | |
+
+Idéal pour la version finale : de vrais enregistrements ASMR par texture
+(miel qui colle, chocolat qui craque, neige qui crisse, bulles, lave, eau…).
 
 ## Sons UI — ✅ fonctionnels (upgrade optionnel)
 

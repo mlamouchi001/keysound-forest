@@ -1,8 +1,10 @@
 --!strict
--- The signature mechanic: every footstep plays the walker's equipped key sound.
--- Fully local playback for ALL characters (self and others), driven by the
--- replicated "EquippedKeyId" character attribute and server-replicated physics.
--- Distance attenuation comes from 3D sounds parented to the character.
+-- The signature mechanic: walking across the keyboard floor plays the walker's
+-- equipped key sound — ONE note per floor tile crossed, deterministic pitch,
+-- and ONLY on the keyboard tiles ("FloorCap"). Base floors and any other
+-- surface stay silent. Fully local playback for ALL characters (self and
+-- others), driven by the replicated "EquippedKeyId" attribute and replicated
+-- physics. 3D sounds parented to the character give distance attenuation.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,8 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 
 local ATTRIBUTE_NAME = "EquippedKeyId"
-
-local rng = Random.new()
+local FLOOR_TILE_NAME = "FloorCap"
 
 local SoundFloor = {}
 
@@ -31,10 +32,14 @@ local function watchCharacter(character: Model)
     sound.Volume = 0.6
     sound.Parent = root
 
-    local stepTimer = Config.SOUND_FLOOR.StepIntervalSeconds
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+    rayParams.FilterDescendantsInstances = { character }
+
+    local lastTile: BasePart? = nil
 
     local connection: RBXScriptConnection
-    connection = RunService.Heartbeat:Connect(function(deltaTime: number)
+    connection = RunService.Heartbeat:Connect(function()
         if character.Parent == nil then
             connection:Disconnect()
             return
@@ -58,21 +63,27 @@ local function watchCharacter(character: Model)
             end
         end
 
-        -- Grounded, walking? (replicated physics; never trusted for gameplay)
+        -- Must actually be walking (replicated physics; never trusted for gameplay)
         local velocity = root.AssemblyLinearVelocity
         local horizontalSpeed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-        local falling = math.abs(velocity.Y) > 12
-        if horizontalSpeed < Config.SOUND_FLOOR.MinStepSpeed or falling then
-            stepTimer = Config.SOUND_FLOOR.StepIntervalSeconds * 0.5
+        if horizontalSpeed < Config.SOUND_FLOOR.MinStepSpeed then
             return
         end
 
-        -- Faster movement = faster step cadence
-        stepTimer -= deltaTime * (horizontalSpeed / Config.SOUND_FLOOR.BaseWalkSpeed)
-        if stepTimer <= 0 then
-            stepTimer = Config.SOUND_FLOOR.StepIntervalSeconds
+        -- What is underfoot? Only keyboard tiles make sound.
+        local result =
+            Workspace:Raycast(root.Position, Vector3.new(0, -Config.SOUND_FLOOR.GroundRayLength, 0), rayParams)
+        local hit = if result then result.Instance else nil
+        if hit == nil or hit.Name ~= FLOOR_TILE_NAME then
+            lastTile = nil -- stepping off the keyboard resets the trigger
+            return
+        end
+
+        -- One note each time the character crosses onto a NEW tile
+        if hit ~= lastTile then
+            lastTile = hit :: BasePart
             sound.SoundId = keyDef.soundAssetId
-            sound.PlaybackSpeed = (keyDef.soundPitch or 1) * rng:NextNumber(0.95, 1.05)
+            sound.PlaybackSpeed = keyDef.soundPitch or 1 -- deterministic, no random jitter
             sound:Play()
         end
     end)

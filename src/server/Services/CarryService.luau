@@ -42,6 +42,12 @@ local function getRoot(player: Player): BasePart?
     return nil
 end
 
+-- Rarity-based check (never a hardcoded key id) for the globally-unique key
+local function isTheRarest(keyId: string): boolean
+    local keyDef = Config.SOUNDS[keyId]
+    return keyDef ~= nil and keyDef.rarity == "TheRarest"
+end
+
 --------------------------------------------------------------------------------
 -- Tool building
 --------------------------------------------------------------------------------
@@ -193,7 +199,7 @@ local function spawnDroppedKey(entry: CarriedKey, position: Vector3)
     task.delay(Config.CARRY.DroppedDespawnSeconds, function()
         if part.Parent ~= nil and part:GetAttribute("Claimed") ~= true then
             part:Destroy()
-            if entry.keyId == "key_therarest" then
+            if isTheRarest(entry.keyId) then
                 TheRarestClaim.Release()
             end
         end
@@ -290,7 +296,7 @@ function CarryService.Init()
         -- A carried key is not persisted: leaving the server destroys it.
         -- TheRarest is the exception — free the global claim so the single
         -- copy can respawn somewhere in the world.
-        if entry.keyId == "key_therarest" then
+        if isTheRarest(entry.keyId) then
             task.spawn(TheRarestClaim.Release)
         end
     end)

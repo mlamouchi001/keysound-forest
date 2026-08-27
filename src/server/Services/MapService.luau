@@ -20,10 +20,14 @@ local LEAF_COLORS = {
     Color3.fromRGB(92, 138, 62),
 }
 local ROCK_COLOR = Color3.fromRGB(130, 130, 132)
+-- Dark chocolate keyboard look (reference screenshot): near-black caps with
+-- brown variations, packed tight, white letters
 local KEYCAP_SHADES = {
-    Color3.fromRGB(214, 214, 218),
-    Color3.fromRGB(204, 204, 208),
-    Color3.fromRGB(196, 196, 201),
+    Color3.fromRGB(42, 36, 33),
+    Color3.fromRGB(52, 44, 40),
+    Color3.fromRGB(36, 31, 29),
+    Color3.fromRGB(60, 48, 42),
+    Color3.fromRGB(96, 70, 52),
 }
 
 local MapService = {}
@@ -64,19 +68,19 @@ local function buildKeyFloor(rng: Random, parent: Instance)
                 CastShadow = false,
             }, folder)
 
-            -- A fraction of the caps get a random cosmetic letter, like a real
-            -- keyboard seen from above
-            if rng:NextNumber() < floorConfig.LetterChance then
+            -- Random cosmetic letter, white on the dark cap (reference look)
+            if rng:NextNumber() <= floorConfig.LetterChance then
                 local gui = Instance.new("SurfaceGui")
                 gui.Face = Enum.NormalId.Top
                 gui.CanvasSize = Vector2.new(100, 100)
                 local letter = Instance.new("TextLabel")
-                letter.Size = UDim2.fromScale(1, 1)
+                letter.Size = UDim2.fromScale(0.6, 0.6)
+                letter.Position = UDim2.fromScale(0.2, 0.2)
                 letter.BackgroundTransparency = 1
                 letter.Font = Enum.Font.GothamBold
                 letter.TextScaled = true
-                letter.TextTransparency = 0.35
-                letter.TextColor3 = Color3.fromRGB(120, 120, 126)
+                letter.TextTransparency = 0.05
+                letter.TextColor3 = Color3.fromRGB(235, 232, 228)
                 letter.Text = string.char(rng:NextInteger(65, 90))
                 letter.Parent = gui
                 gui.Parent = cap

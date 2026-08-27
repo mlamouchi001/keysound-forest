@@ -132,37 +132,23 @@ local function fusionKey(
     return def
 end
 
--- Keys are named after their SOUND (satisfying, ASMR-like), not a letter —
--- the letter shown on a spawned keycap is random and purely cosmetic.
+-- Keys are satisfying TEXTURE sounds (honey, chocolate, candy…), one per
+-- rarity. The letter shown on a spawned keycap is random and purely cosmetic.
 Config.SOUNDS = {
-    -- Common
-    key_q = key("key_q", "Clic", "Common", SND.Click, 1),
-    key_w = key("key_w", "Tap", "Common", SND.Click, 1.15),
-    key_e = key("key_e", "Toc", "Common", SND.Click, 1.3),
-    key_s = key("key_s", "Pop", "Common", SND.Snap, 1),
-    -- Uncommon
-    key_a = key("key_a", "Snap", "Uncommon", SND.Snap, 1.2),
-    key_d = key("key_d", "Tick", "Uncommon", SND.Ping, 1),
-    key_r = key("key_r", "Ding", "Uncommon", SND.Ping, 1.25),
-    -- Rare
-    key_shift = key("key_shift", "Boom", "Rare", SND.Bass, 1.2),
-    key_tab = key("key_tab", "Bass", "Rare", SND.Bass, 0.9),
-    -- Epic
-    key_enter = key("key_enter", "Shing", "Epic", SND.Shing, 1.1),
-    key_backspace = key("key_backspace", "Splat", "Epic", SND.Splat, 1),
-    -- Mythic
-    key_space = key("key_space", "Splash", "Mythic", SND.Water, 1),
-    -- Legendary
-    key_escape = key("key_escape", "Slash", "Legendary", SND.Slash, 0.9),
-    -- Secret
-    key_any = key("key_any", "Bruh", "Secret", SND.Uuhhh, 1),
+    key_clicky = key("key_clicky", "Clicky", "Common", SND.Click, 1),
+    key_bulle = key("key_bulle", "Bulle", "Uncommon", SND.Water, 1.5),
+    key_eau = key("key_eau", "Eau", "Rare", SND.Water, 1),
+    key_neige = key("key_neige", "Neige", "Epic", SND.Splat, 1.25),
+    key_bonbons = key("key_bonbons", "Bonbons", "Mythic", SND.Snap, 1.3),
+    key_lave = key("key_lave", "Lave", "Legendary", SND.Bass, 0.7),
+    key_miel = key("key_miel", "Miel", "Secret", SND.Splat, 0.75),
     -- TheRarest (unique across all servers)
-    key_therarest = key("key_therarest", "Chocolat", "TheRarest", SND.Lunge, 0.7),
+    key_chocolat = key("key_chocolat", "Chocolat", "TheRarest", SND.Snap, 0.6),
     -- Fusion-only outputs (never spawn in the forest)
-    key_fused_brass = fusionKey("key_fused_brass", "Crunch", "Rare", SND.Snap, 0.7),
-    key_fused_silver = fusionKey("key_fused_silver", "Velours", "Epic", SND.Shing, 0.85),
-    key_omega = fusionKey("key_omega", "Omega", "Legendary", SND.Lunge, 1.1),
-    key_void = fusionKey("key_void", "Néant", "Secret", SND.Water, 0.55),
+    key_caramel = fusionKey("key_caramel", "Caramel", "Rare", SND.Splat, 0.9),
+    key_glace = fusionKey("key_glace", "Glace", "Epic", SND.Shing, 1.2),
+    key_magma = fusionKey("key_magma", "Magma", "Legendary", SND.Bass, 0.5),
+    key_choco_noir = fusionKey("key_choco_noir", "Choco Noir", "Secret", SND.Snap, 0.5),
 } :: { [string]: KeyDef }
 
 --------------------------------------------------------------------------------
@@ -298,32 +284,32 @@ Config.SNIPER = {
 --------------------------------------------------------------------------------
 Config.RECIPES = {
     {
-        id = "recipe_brass",
-        name = "Brass Fusion",
+        id = "recipe_caramel",
+        name = "Fusion Caramel",
         requiredRebirth = 1,
         inputRarities = { "Common", "Common", "Common" },
-        outputKeyId = "key_fused_brass",
+        outputKeyId = "key_caramel",
     },
     {
-        id = "recipe_silver",
-        name = "Silver Fusion",
+        id = "recipe_glace",
+        name = "Fusion Glace",
         requiredRebirth = 2,
         inputRarities = { "Uncommon", "Uncommon", "Rare" },
-        outputKeyId = "key_fused_silver",
+        outputKeyId = "key_glace",
     },
     {
-        id = "recipe_omega",
-        name = "Omega Fusion",
+        id = "recipe_magma",
+        name = "Fusion Magma",
         requiredRebirth = 3,
         inputRarities = { "Epic", "Epic", "Mythic" },
-        outputKeyId = "key_omega",
+        outputKeyId = "key_magma",
     },
     {
-        id = "recipe_void",
-        name = "Void Fusion",
+        id = "recipe_choco_noir",
+        name = "Fusion Choco Noir",
         requiredRebirth = 4,
         inputRarities = { "Legendary", "Legendary", "Secret" },
-        outputKeyId = "key_void",
+        outputKeyId = "key_choco_noir",
     },
 } :: { RecipeDef }
 
@@ -364,11 +350,12 @@ Config.BASES = {
 --------------------------------------------------------------------------------
 -- Sound floor
 --------------------------------------------------------------------------------
+-- Footsteps play the equipped key sound ONLY while walking on the keyboard
+-- floor tiles ("FloorCap"), one note per tile crossed — never inside bases.
 Config.SOUND_FLOOR = {
-    StepIntervalSeconds = 0.32, -- footstep cadence at base walk speed
     MaxHearDistance = 60,
     MinStepSpeed = 4, -- below this horizontal speed, no footsteps
-    BaseWalkSpeed = 16, -- default Roblox walk speed, scales the cadence
+    GroundRayLength = 8, -- downward raycast to identify the tile underfoot
 }
 
 --------------------------------------------------------------------------------
@@ -384,12 +371,13 @@ Config.MAP = {
     InnerRadius = 20, -- spawn clearing
     OuterRadius = 300,
     BaseClearance = 45, -- no decor closer than this to a base center
-    -- The whole play area is paved with giant keyboard keycap tiles
+    -- The whole play area is paved with giant keyboard keycap tiles,
+    -- packed edge to edge (no gap), every cap stamped with a random letter
     KEYFLOOR = {
-        TileSize = 16, -- stud grid pitch
-        Gap = 1, -- spacing between caps (bevel illusion)
-        HalfExtent = 320, -- paved square: -HalfExtent..+HalfExtent
-        LetterChance = 0.15, -- fraction of caps showing a random letter
+        TileSize = 12, -- stud grid pitch
+        Gap = 0, -- caps touch each other
+        HalfExtent = 288, -- paved square: -HalfExtent..+HalfExtent
+        LetterChance = 1, -- every cap shows a letter
     },
 }
 
