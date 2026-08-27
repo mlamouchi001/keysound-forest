@@ -27,20 +27,18 @@ local WALL_THICKNESS = 2
 local GATE_WIDTH = 14
 local BARRIER_TICK_SECONDS = 0.25
 
+local rng = Random.new()
+
 export type BaseState = {
     model: Model,
     floor: Part,
     depositPad: Part,
-    slotsFolder: Folder,
     barrierLever: Part,
     soundStation: Part,
     walls: { Part },
     lasers: { Part },
     barrierApplied: boolean,
     owner: Player?,
-    displays: { [string]: Part },
-    slotOf: { [string]: number },
-    usedSlots: { [number]: boolean },
 }
 
 local bases: { BaseState } = {}
@@ -86,14 +84,12 @@ local function makeSign(part: Part, text: string, color: Color3)
     billboard.Parent = part
 end
 
--- Podiums run in two rows along the side walls, leaving a central walkway
--- from the gate to the deposit pad (front gate is at object-space -Z).
-local function slotCFrame(base: BaseState, slotIndex: number): CFrame
-    local side = (slotIndex - 1) % 2
-    local row = (slotIndex - 1) // 2
-    local x = if side == 0 then -18 else 18
-    local z = -18 + row * 7
-    return base.floor.CFrame * CFrame.new(x, base.floor.Size.Y / 2 + 1, z)
+local function countKeys(data: Types.ProfileData): number
+    local count = 0
+    for _ in data.Keys do
+        count += 1
+    end
+    return count
 end
 
 local function buildBase(index: number, cframe: CFrame): BaseState
@@ -214,10 +210,6 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     depositPad.CFrame = cframe * CFrame.new(0, floorTop + 0.25, halfZ - 8)
     depositPad.Parent = model
 
-    local slotsFolder = Instance.new("Folder")
-    slotsFolder.Name = "Slots"
-    slotsFolder.Parent = model
-
     -- Red LOCK disc on the floor of the central walkway: the owner steps on it
     -- (or presses E) to slam the barrier shut behind an intruder
     local barrierLever = Instance.new("Part")
@@ -282,16 +274,12 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         model = model,
         floor = floor,
         depositPad = depositPad,
-        slotsFolder = slotsFolder,
         barrierLever = barrierLever,
         soundStation = soundStation,
         walls = { barrierDoor },
         lasers = lasers,
         barrierApplied = false,
         owner = nil,
-        displays = {},
-        slotOf = {},
-        usedSlots = {},
     }
 end
 
@@ -374,10 +362,8 @@ local function tryCloseBarrier(player: Player)
 end
 
 --------------------------------------------------------------------------------
--- Key displays (stored keys shown on slots, steal/withdraw prompts)
+-- Base value (replicated attribute shown on the gate sign)
 --------------------------------------------------------------------------------
-
-local removeDisplay: (base: BaseState, instanceId: string) -> ()
 
 -- Total shop value of the keys stored in a base, shown on the base billboard
 local function updateBaseValue(base: BaseState)
@@ -397,212 +383,74 @@ local function updateBaseValue(base: BaseState)
     base.model:SetAttribute("BaseValue", total)
 end
 
--- profile -> hand. Owner withdraws freely; a thief must get past the barrier.
-local function onDisplayTriggered(base: BaseState, part: Part, actor: Player)
-    if part:GetAttribute("Busy") == true or part.Parent == nil then
-        return
+-- Kept for CauldronService: after a fusion mutates the stored keys, refresh
+-- the replicated base value (stored keys have no physical displays anymore —
+-- they live invisibly in the bank).
+function BaseService.SyncDisplays(player: Player)
+    local base = baseOf[player]
+    if base ~= nil then
+        updateBaseValue(base)
     end
+end
+
+--------------------------------------------------------------------------------
+-- Bank pad. Owner: deposits the carried key (hand -> profile). Anyone else,
+-- barrier open: steals a RANDOM stored key (profile -> hand). Stored keys are
+-- invisible, so the thief doesn't get to choose.
+--------------------------------------------------------------------------------
+
+local function stealRandomKey(base: BaseState, actor: Player)
     local owner = base.owner
     if owner == nil then
         return
     end
-    local instanceId = part:GetAttribute("InstanceId")
-    local keyId = part:GetAttribute("KeyId")
-    if typeof(instanceId) ~= "string" or typeof(keyId) ~= "string" then
-        return
-    end
-
-    local root = getRoot(actor)
-    if root == nil then
-        return
-    end
-    if (root.Position - part.Position).Magnitude > Config.CARRY.PickupPromptRange * DISTANCE_TOLERANCE then
+    if BaseService.IsBarrierClosed(base) then
+        notify(actor, "Error", "The barrier is closed!")
         return
     end
     if CarryService.IsCarrying(actor) then
         notify(actor, "Error", "Your hands are full!")
         return
     end
-
     local ownerData = DataService.GetData(owner)
-    if ownerData == nil or ownerData.Keys[instanceId] == nil then
+    if ownerData == nil then
+        return
+    end
+    local stored: { Types.KeyInstance } = {}
+    for _, keyInstance in ownerData.Keys do
+        table.insert(stored, keyInstance)
+    end
+    if #stored == 0 then
+        notify(actor, "Info", "The bank is empty…")
         return
     end
 
-    local isTheft = actor ~= owner
-    if isTheft and BaseService.IsBarrierClosed(base) then
-        notify(actor, "Error", "The barrier is closed!")
-        return
-    end
-
-    -- Commit: everything below is synchronous — the key leaves the profile and
-    -- reaches the thief's hand with no yield in between (no duplication window).
-    part:SetAttribute("Busy", true)
-    ownerData.Keys[instanceId] = nil
-    if ownerData.EquippedInstanceId == instanceId then
+    -- Commit: synchronous — the random key leaves the profile and reaches the
+    -- thief's hand with no yield in between (no duplication window).
+    local target = stored[rng:NextInteger(1, #stored)]
+    ownerData.Keys[target.instanceId] = nil
+    if ownerData.EquippedInstanceId == target.instanceId then
         ownerData.EquippedInstanceId = nil
     end
-    if not CarryService.Give(actor, keyId, instanceId) then
-        -- Defensive revert; IsCarrying was checked above so this cannot happen.
-        ownerData.Keys[instanceId] = { instanceId = instanceId, keyId = keyId, obtainedAt = os.time() }
-        part:SetAttribute("Busy", nil)
+    if not CarryService.Give(actor, target.keyId, target.instanceId) then
+        ownerData.Keys[target.instanceId] = target -- defensive revert
         return
     end
-    removeDisplay(base, instanceId)
 
-    local keyName = Config.SOUNDS[keyId].name
-    if isTheft then
-        ownerData.Stats.KeysLostToTheft += 1
-        local actorData = DataService.GetData(actor)
-        if actorData ~= nil then
-            actorData.Stats.KeysStolen += 1
-        end
-        notify(owner, "Theft", `{actor.DisplayName} stole your {keyName}!`)
-        notify(actor, "Success", `You stole {keyName}! Bring it to your base.`)
-    else
-        notify(actor, "Info", `You picked up your {keyName}.`)
+    local keyDef = Config.SOUNDS[target.keyId]
+    local keyName = if keyDef then keyDef.name else target.keyId
+    ownerData.Stats.KeysLostToTheft += 1
+    local actorData = DataService.GetData(actor)
+    if actorData ~= nil then
+        actorData.Stats.KeysStolen += 1
     end
+    notify(owner, "Theft", `{actor.DisplayName} stole your {keyName} from the bank!`)
+    notify(actor, "Success", `You grabbed {keyName}! Run to your base!`)
     updateBaseValue(base)
     DataService.Replicate(owner)
 end
 
-local function createDisplay(base: BaseState, keyInstance: Types.KeyInstance): boolean
-    local keyDef = Config.SOUNDS[keyInstance.keyId]
-    if keyDef == nil then
-        return false
-    end
-    local slotIndex: number? = nil
-    for index = 1, Config.BASES.SlotCount do
-        if not base.usedSlots[index] then
-            slotIndex = index
-            break
-        end
-    end
-    if slotIndex == nil then
-        return false -- base full
-    end
-
-    local rarity = Config.RarityByName[keyDef.rarity]
-    local part = Instance.new("Part")
-    part.Name = keyInstance.keyId
-    part.Size = Vector3.new(2, 0.8, 2)
-    part.Color = rarity.color
-    part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-    part.Anchored = true
-    part.CFrame = slotCFrame(base, slotIndex) * CFrame.new(0, 1.4, 0)
-    part:SetAttribute("InstanceId", keyInstance.instanceId)
-    part:SetAttribute("KeyId", keyInstance.keyId)
-    part:SetAttribute("Rarity", keyDef.rarity)
-
-    -- Podium under the key (destroyed together with the key part)
-    local pedestal = Instance.new("Part")
-    pedestal.Name = "Pedestal"
-    pedestal.Size = Vector3.new(3, 2, 3)
-    pedestal.Color = Color3.fromRGB(70, 70, 75)
-    pedestal.Material = Enum.Material.SmoothPlastic
-    pedestal.Anchored = true
-    pedestal.CFrame = slotCFrame(base, slotIndex)
-    pedestal.Parent = part
-
-    -- Brainrot-style label: name, rarity and income per second
-    local incomePerSec = Config.ECONOMY.IncomePerSecBase * rarity.valueMultiplier
-    local billboard = Instance.new("BillboardGui")
-    billboard.Name = "KeyLabel"
-    billboard.Size = UDim2.fromOffset(150, 46)
-    billboard.StudsOffsetWorldSpace = Vector3.new(0, 2.5, 0)
-    billboard.MaxDistance = 80
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.fromScale(1, 1)
-    label.BackgroundTransparency = 1
-    label.TextScaled = true
-    label.Font = Enum.Font.GothamBold
-    label.TextColor3 = rarity.color
-    label.TextStrokeTransparency = 0.3
-    label.Text = `{keyDef.name}\n{keyDef.rarity} · 💰{incomePerSec}/s`
-    label.Parent = billboard
-    billboard.Parent = part
-
-    local prompt = Instance.new("ProximityPrompt")
-    prompt.ActionText = "Take"
-    prompt.ObjectText = `{keyDef.name} [{keyDef.rarity}]`
-    prompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-    prompt.RequiresLineOfSight = false
-    prompt.Parent = part
-    prompt.Triggered:Connect(function(actor: Player)
-        onDisplayTriggered(base, part, actor)
-    end)
-
-    part.Parent = base.slotsFolder
-    base.usedSlots[slotIndex] = true
-    base.slotOf[keyInstance.instanceId] = slotIndex
-    base.displays[keyInstance.instanceId] = part
-    return true
-end
-
-removeDisplay = function(base: BaseState, instanceId: string)
-    local part = base.displays[instanceId]
-    if part ~= nil then
-        part:Destroy()
-    end
-    base.displays[instanceId] = nil
-    local slotIndex = base.slotOf[instanceId]
-    if slotIndex ~= nil then
-        base.usedSlots[slotIndex] = nil
-    end
-    base.slotOf[instanceId] = nil
-end
-
-local function countDisplays(base: BaseState): number
-    local count = 0
-    for _ in base.displays do
-        count += 1
-    end
-    return count
-end
-
--- Reconcile the physical displays with the profile after out-of-band inventory
--- changes (cauldron fusion consumes/creates stored keys).
-function BaseService.SyncDisplays(player: Player)
-    local base = baseOf[player]
-    if base == nil then
-        return
-    end
-    local data = DataService.GetData(player)
-    if data == nil then
-        return
-    end
-
-    local stale: { string } = {}
-    for instanceId in base.displays do
-        if data.Keys[instanceId] == nil then
-            table.insert(stale, instanceId)
-        end
-    end
-    for _, instanceId in stale do
-        removeDisplay(base, instanceId)
-    end
-
-    for instanceId, keyInstance in data.Keys do
-        if base.displays[instanceId] == nil then
-            createDisplay(base, keyInstance)
-        end
-    end
-    updateBaseValue(base)
-end
-
---------------------------------------------------------------------------------
--- Deposit: hand -> profile
---------------------------------------------------------------------------------
-
 local function onDepositTriggered(base: BaseState, player: Player)
-    if base.owner ~= player then
-        notify(player, "Error", "This is not your base!")
-        return
-    end
-    local data = DataService.GetData(player)
-    if data == nil then
-        return
-    end
     local root = getRoot(player)
     if root == nil then
         return
@@ -610,12 +458,22 @@ local function onDepositTriggered(base: BaseState, player: Player)
     if (root.Position - base.depositPad.Position).Magnitude > Config.CARRY.PickupPromptRange * DISTANCE_TOLERANCE then
         return
     end
+
+    if base.owner ~= player then
+        stealRandomKey(base, player)
+        return
+    end
+
+    local data = DataService.GetData(player)
+    if data == nil then
+        return
+    end
     if not CarryService.IsCarrying(player) then
         notify(player, "Info", "You are not carrying any key.")
         return
     end
-    if countDisplays(base) >= Config.BASES.SlotCount then
-        notify(player, "Error", "Your base is full!")
+    if countKeys(data) >= Config.BASES.SlotCount then
+        notify(player, "Error", "Your bank is full!")
         return
     end
 
@@ -624,16 +482,14 @@ local function onDepositTriggered(base: BaseState, player: Player)
     if entry == nil then
         return
     end
-    local keyInstance: Types.KeyInstance = {
+    data.Keys[entry.instanceId] = {
         instanceId = entry.instanceId,
         keyId = entry.keyId,
         obtainedAt = os.time(),
     }
-    data.Keys[entry.instanceId] = keyInstance
-    createDisplay(base, keyInstance)
     updateBaseValue(base)
     DataService.Replicate(player)
-    notify(player, "Success", `{Config.SOUNDS[entry.keyId].name} is now safe in your base!`)
+    notify(player, "Success", `{Config.SOUNDS[entry.keyId].name} is now safe in your bank!`)
 end
 
 --------------------------------------------------------------------------------
@@ -694,7 +550,7 @@ local function teleportToBase(player: Player, base: BaseState)
     end
 end
 
-local function assignBase(player: Player, data: Types.ProfileData)
+local function assignBase(player: Player, _data: Types.ProfileData)
     if baseOf[player] ~= nil then
         return
     end
@@ -715,10 +571,6 @@ local function assignBase(player: Player, data: Types.ProfileData)
     base.model:SetAttribute("OwnerUserId", player.UserId)
     base.model:SetAttribute("OwnerName", player.DisplayName)
     base.depositPad.Color = Color3.fromRGB(80, 200, 120)
-
-    for _, keyInstance in data.Keys do
-        createDisplay(base, keyInstance)
-    end
     updateBaseValue(base)
 
     baseOf[player] = base
@@ -739,15 +591,6 @@ local function releaseBase(player: Player)
     base.model:SetAttribute("BaseValue", nil)
     applyBarrierPhysics(base, false)
     base.depositPad.Color = Color3.fromRGB(90, 90, 90)
-    for instanceId in base.displays do
-        local part = base.displays[instanceId]
-        if part ~= nil then
-            part:Destroy()
-        end
-    end
-    base.displays = {}
-    base.slotOf = {}
-    base.usedSlots = {}
 end
 
 --------------------------------------------------------------------------------
@@ -759,7 +602,7 @@ function BaseService.Init()
 
     for _, base in bases do
         local depositPrompt = Instance.new("ProximityPrompt")
-        depositPrompt.ActionText = "Deposit key"
+        depositPrompt.ActionText = "Deposit / Steal"
         depositPrompt.ObjectText = "Bank"
         depositPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
         depositPrompt.RequiresLineOfSight = false

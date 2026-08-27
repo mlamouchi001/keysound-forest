@@ -184,7 +184,7 @@ local function spawnKey()
     -- a RANDOM letter (purely cosmetic — keys are named after their sound)
     local part = Instance.new("Part")
     part.Name = keyDef.keyId
-    part.Size = Vector3.new(4.4, 1, 4.4)
+    part.Size = Vector3.new(3.4, 0.8, 3.4)
     part.Color = rarity.color:Lerp(Color3.new(0, 0, 0), 0.35)
     part.Material = Enum.Material.SmoothPlastic
     part.Anchored = true
@@ -195,12 +195,12 @@ local function spawnKey()
 
     local cap = Instance.new("Part")
     cap.Name = "Cap"
-    cap.Size = Vector3.new(3.5, 0.9, 3.5)
+    cap.Size = Vector3.new(2.7, 0.7, 2.7)
     cap.Color = rarity.color
     cap.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
     cap.Anchored = true
     cap.CanCollide = false
-    cap.CFrame = part.CFrame * CFrame.new(0, 0.95, 0)
+    cap.CFrame = part.CFrame * CFrame.new(0, 0.75, 0)
     cap.Parent = part
 
     local luminance = rarity.color.R * 0.3 + rarity.color.G * 0.6 + rarity.color.B * 0.1
