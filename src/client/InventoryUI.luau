@@ -4,7 +4,6 @@
 -- validates every equip.
 
 local Players = game:GetService("Players")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -153,24 +152,12 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
 end
 
 function InventoryUI.Start()
-    local panel, list, toggle = makeUi()
+    local _panel, list, toggle = makeUi()
     if ClientState.Snapshot ~= nil then
         rebuild(list, toggle, ClientState.Snapshot :: Types.ProfileSnapshot)
     end
     ClientState.Changed:Connect(function(snapshot: Types.ProfileSnapshot)
         rebuild(list, toggle, snapshot)
-    end)
-
-    -- Opening one of YOUR base cabinets shows the inventory (thieves trigger
-    -- the server-side random steal instead — see BaseService)
-    ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
-        if player ~= Players.LocalPlayer or prompt.ObjectText ~= "Cabinet" then
-            return
-        end
-        local baseModel = prompt:FindFirstAncestorOfClass("Model")
-        if baseModel ~= nil and baseModel:GetAttribute("OwnerUserId") == Players.LocalPlayer.UserId then
-            panel.Visible = true
-        end
     end)
 end
 

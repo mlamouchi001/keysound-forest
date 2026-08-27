@@ -276,8 +276,8 @@ function MapService.Init()
     spawnLocation.Size = Vector3.new(12, 1, 12)
     spawnLocation.Position = Vector3.new(0, 1.1, 0)
     spawnLocation.Anchored = true
-    spawnLocation.Color = Color3.fromRGB(70, 66, 62)
-    spawnLocation.Material = Enum.Material.SmoothPlastic
+    spawnLocation.Color = Color3.fromRGB(150, 170, 120)
+    spawnLocation.Material = Enum.Material.Grass
     spawnLocation.Duration = 0 -- no spawn forcefield
     spawnLocation.Parent = forest
 
