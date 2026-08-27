@@ -329,7 +329,7 @@ Config.SPAWN = {
     IntervalSeconds = 8,
     MaxKeysInWorld = 12,
     -- used only when Workspace/KeySpawns does not provide spawn points
-    ProceduralRadius = 250,
+    ProceduralRadius = 170, -- stay on the keyboard floor
     ProceduralPointCount = 40,
     BuyPromptRange = 10,
     UnsoldDespawnSeconds = 60, -- unsold world keys evaporate (TheRarest frees its claim)
@@ -340,11 +340,14 @@ Config.SPAWN = {
 --------------------------------------------------------------------------------
 Config.BASES = {
     Count = 8, -- procedural fallback when Workspace/Bases is absent
-    SlotCount = 12, -- key display pedestals per base
+    SlotCount = 12, -- max keys stored per bank
     -- Bases are scattered randomly (seeded), not on a symmetric ring
-    MinRadius = 150,
-    MaxRadius = 280,
-    MinSpacing = 110, -- minimum distance between two base centers
+    MinRadius = 120,
+    MaxRadius = 200,
+    MinSpacing = 95, -- minimum distance between two base centers
+    -- Footprint (incl. walls) used to keep floor tiles and key spawns out
+    FootprintX = 52,
+    FootprintZ = 68,
 }
 
 --------------------------------------------------------------------------------
@@ -375,14 +378,14 @@ Config.MAP = {
     -- slab: the slab shows through the gaps, reading as recessed grooves
     -- between the caps. Caps sink when stepped on (client animation).
     KEYFLOOR = {
-        TileSize = 8, -- stud grid pitch (smaller caps)
-        Gap = 1, -- groove width between caps
-        HalfExtent = 224, -- paved square: -HalfExtent..+HalfExtent
+        TileSize = 6, -- stud grid pitch (smaller caps)
+        Gap = 0.8, -- groove width between caps
+        HalfExtent = 180, -- paved square: -HalfExtent..+HalfExtent
         LetterChance = 1, -- every cap shows a letter
-        CapHeight = 0.9,
-        CapTopY = 1, -- world height of the cap surface
+        CapHeight = 2, -- tall caps: deep grooves and a bigger press travel
+        CapTopY = 1.6, -- world height of the cap surface
         SlabTopY = 0.4, -- world height of the groove floor
-        PressDepth = 0.5, -- how far a cap sinks underfoot
+        PressDepth = 1, -- how far a cap sinks underfoot
         PressSeconds = 0.07, -- sink duration (release is ~2x slower)
     },
 }

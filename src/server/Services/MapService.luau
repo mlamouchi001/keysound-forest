@@ -47,6 +47,18 @@ end
 -- Keyboard floor: the whole play area is paved with keycap tiles
 --------------------------------------------------------------------------------
 
+-- True when a world position lands inside a base footprint (bases have their
+-- own wooden floor — no keyboard tiles may poke through it)
+local function insideAnyBase(position: Vector3): boolean
+    for _, baseCFrame in BaseLayout.GetCFrames() do
+        local offset = baseCFrame:PointToObjectSpace(position)
+        if math.abs(offset.X) <= Config.BASES.FootprintX / 2 and math.abs(offset.Z) <= Config.BASES.FootprintZ / 2 then
+            return true
+        end
+    end
+    return false
+end
+
 local function buildKeyFloor(rng: Random, parent: Instance)
     local floorConfig = Config.MAP.KEYFLOOR
     local pitch = floorConfig.TileSize
@@ -71,6 +83,9 @@ local function buildKeyFloor(rng: Random, parent: Instance)
     local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
     for x = -half + pitch / 2, half - pitch / 2, pitch do
         for z = -half + pitch / 2, half - pitch / 2, pitch do
+            if insideAnyBase(Vector3.new(x, 0, z)) then
+                continue
+            end
             local cap = makePart({
                 Name = "FloorCap",
                 Size = Vector3.new(capSize, floorConfig.CapHeight, capSize),
@@ -274,7 +289,7 @@ function MapService.Init()
     local spawnLocation = Instance.new("SpawnLocation")
     spawnLocation.Name = "ForestSpawn"
     spawnLocation.Size = Vector3.new(12, 1, 12)
-    spawnLocation.Position = Vector3.new(0, 1.1, 0)
+    spawnLocation.Position = Vector3.new(0, Config.MAP.KEYFLOOR.CapTopY + 0.5, 0)
     spawnLocation.Anchored = true
     spawnLocation.Color = Color3.fromRGB(150, 170, 120)
     spawnLocation.Material = Enum.Material.Grass

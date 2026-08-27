@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 
+local BaseLayout = require(script.Parent.Parent.Lib.BaseLayout)
 local TheRarestClaim = require(script.Parent.Parent.Lib.TheRarestClaim)
 local CarryService = require(script.Parent.CarryService)
 local DataService = require(script.Parent.DataService)
@@ -37,11 +38,27 @@ local function collectSpawnPoints()
         end
     end
     if #spawnPoints == 0 then
-        -- No map yet: scatter points on a ring around the world origin
-        for _ = 1, Config.SPAWN.ProceduralPointCount do
+        -- No map yet: scatter points on the keyboard floor, never inside a base
+        local spawnY = Config.MAP.KEYFLOOR.CapTopY + 0.5
+        while #spawnPoints < Config.SPAWN.ProceduralPointCount do
             local angle = rng:NextNumber(0, 2 * math.pi)
             local radius = rng:NextNumber(20, Config.SPAWN.ProceduralRadius)
-            table.insert(spawnPoints, Vector3.new(math.cos(angle) * radius, 1.6, math.sin(angle) * radius))
+            local position = Vector3.new(math.cos(angle) * radius, spawnY, math.sin(angle) * radius)
+
+            local insideBase = false
+            for _, baseCFrame in BaseLayout.GetCFrames() do
+                local offset = baseCFrame:PointToObjectSpace(position)
+                if
+                    math.abs(offset.X) <= Config.BASES.FootprintX / 2
+                    and math.abs(offset.Z) <= Config.BASES.FootprintZ / 2
+                then
+                    insideBase = true
+                    break
+                end
+            end
+            if not insideBase then
+                table.insert(spawnPoints, position)
+            end
         end
     end
 end
