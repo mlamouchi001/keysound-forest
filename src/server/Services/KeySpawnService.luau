@@ -41,7 +41,7 @@ local function collectSpawnPoints()
         for _ = 1, Config.SPAWN.ProceduralPointCount do
             local angle = rng:NextNumber(0, 2 * math.pi)
             local radius = rng:NextNumber(20, Config.SPAWN.ProceduralRadius)
-            table.insert(spawnPoints, Vector3.new(math.cos(angle) * radius, 1.4, math.sin(angle) * radius))
+            table.insert(spawnPoints, Vector3.new(math.cos(angle) * radius, 1.6, math.sin(angle) * radius))
         end
     end
 end

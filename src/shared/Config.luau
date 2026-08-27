@@ -371,13 +371,19 @@ Config.MAP = {
     InnerRadius = 20, -- spawn clearing
     OuterRadius = 300,
     BaseClearance = 45, -- no decor closer than this to a base center
-    -- The whole play area is paved with giant keyboard keycap tiles,
-    -- packed edge to edge (no gap), every cap stamped with a random letter
+    -- The whole play area is paved with keyboard keycap tiles over a dark
+    -- slab: the slab shows through the gaps, reading as recessed grooves
+    -- between the caps. Caps sink when stepped on (client animation).
     KEYFLOOR = {
-        TileSize = 12, -- stud grid pitch
-        Gap = 0, -- caps touch each other
-        HalfExtent = 288, -- paved square: -HalfExtent..+HalfExtent
+        TileSize = 10, -- stud grid pitch (smaller caps)
+        Gap = 1.2, -- groove width between caps
+        HalfExtent = 280, -- paved square: -HalfExtent..+HalfExtent
         LetterChance = 1, -- every cap shows a letter
+        CapHeight = 0.9,
+        CapTopY = 1, -- world height of the cap surface
+        SlabTopY = 0.4, -- world height of the groove floor
+        PressDepth = 0.5, -- how far a cap sinks underfoot
+        PressSeconds = 0.07, -- sink duration (release is ~2x slower)
     },
 }
 

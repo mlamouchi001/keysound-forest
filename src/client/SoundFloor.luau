@@ -9,6 +9,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -18,6 +19,42 @@ local ATTRIBUTE_NAME = "EquippedKeyId"
 local FLOOR_TILE_NAME = "FloorCap"
 
 local SoundFloor = {}
+
+-- Keypress animation: the cap sinks underfoot then springs back. Local-only
+-- (each client animates what it sees); guarded so overlapping walkers don't
+-- fight over the same cap.
+local function pressTile(tile: BasePart)
+    if tile:GetAttribute("KsPressing") == true then
+        return
+    end
+    tile:SetAttribute("KsPressing", true)
+
+    local originalY = tile:GetAttribute("KsOriginalY")
+    if typeof(originalY) ~= "number" then
+        originalY = tile.Position.Y
+        tile:SetAttribute("KsOriginalY", originalY)
+    end
+    local basePosition = Vector3.new(tile.Position.X, originalY :: number, tile.Position.Z)
+    local pressedPosition = basePosition - Vector3.new(0, Config.MAP.KEYFLOOR.PressDepth, 0)
+
+    local down = TweenService:Create(
+        tile,
+        TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        { Position = pressedPosition }
+    )
+    down.Completed:Once(function()
+        local up = TweenService:Create(
+            tile,
+            TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds * 2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            { Position = basePosition }
+        )
+        up.Completed:Once(function()
+            tile:SetAttribute("KsPressing", nil)
+        end)
+        up:Play()
+    end)
+    down:Play()
+end
 
 local function watchCharacter(character: Model)
     local root = character:WaitForChild("HumanoidRootPart", 10)
@@ -45,16 +82,7 @@ local function watchCharacter(character: Model)
             return
         end
 
-        local keyId = character:GetAttribute(ATTRIBUTE_NAME)
-        if typeof(keyId) ~= "string" then
-            return
-        end
-        local keyDef = Config.SOUNDS[keyId]
-        if keyDef == nil then
-            return
-        end
-
-        -- Cull characters too far from the camera to be heard
+        -- Cull characters too far from the camera to be heard or seen pressing
         local camera = Workspace.CurrentCamera
         if camera ~= nil then
             local distance = (root.Position - camera.CFrame.Position).Magnitude
@@ -70,7 +98,7 @@ local function watchCharacter(character: Model)
             return
         end
 
-        -- What is underfoot? Only keyboard tiles make sound.
+        -- What is underfoot? Only keyboard tiles react.
         local result =
             Workspace:Raycast(root.Position, Vector3.new(0, -Config.SOUND_FLOOR.GroundRayLength, 0), rayParams)
         local hit = if result then result.Instance else nil
@@ -79,12 +107,19 @@ local function watchCharacter(character: Model)
             return
         end
 
-        -- One note each time the character crosses onto a NEW tile
+        -- Each NEW tile crossed: the cap sinks, and plays the walker's
+        -- equipped sound (silent press if nothing is equipped)
         if hit ~= lastTile then
             lastTile = hit :: BasePart
-            sound.SoundId = keyDef.soundAssetId
-            sound.PlaybackSpeed = keyDef.soundPitch or 1 -- deterministic, no random jitter
-            sound:Play()
+            pressTile(hit :: BasePart)
+
+            local keyId = character:GetAttribute(ATTRIBUTE_NAME)
+            local keyDef = if typeof(keyId) == "string" then Config.SOUNDS[keyId] else nil
+            if keyDef ~= nil then
+                sound.SoundId = keyDef.soundAssetId
+                sound.PlaybackSpeed = keyDef.soundPitch or 1 -- deterministic, no random jitter
+                sound:Play()
+            end
         end
     end)
 end

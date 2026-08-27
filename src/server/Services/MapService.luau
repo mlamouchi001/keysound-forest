@@ -57,12 +57,24 @@ local function buildKeyFloor(rng: Random, parent: Instance)
     folder.Name = "KeyFloor"
     folder.Parent = parent
 
+    -- Dark slab under everything: it shows through the gaps between caps,
+    -- reading as recessed grooves (the "creux" of the reference screenshot)
+    makePart({
+        Name = "KeySlab",
+        Size = Vector3.new(half * 2, floorConfig.SlabTopY, half * 2),
+        CFrame = CFrame.new(0, floorConfig.SlabTopY / 2, 0),
+        Color = Color3.fromRGB(18, 15, 14),
+        Material = Enum.Material.SmoothPlastic,
+        CastShadow = false,
+    }, folder)
+
+    local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
     for x = -half + pitch / 2, half - pitch / 2, pitch do
         for z = -half + pitch / 2, half - pitch / 2, pitch do
             local cap = makePart({
                 Name = "FloorCap",
-                Size = Vector3.new(capSize, 0.6, capSize),
-                CFrame = CFrame.new(x, 0.3, z),
+                Size = Vector3.new(capSize, floorConfig.CapHeight, capSize),
+                CFrame = CFrame.new(x, capCenterY, z),
                 Color = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)],
                 Material = Enum.Material.SmoothPlastic,
                 CastShadow = false,
