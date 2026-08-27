@@ -116,8 +116,24 @@ end
 -- Key catalog ("SOUNDS"): keyId -> { name, soundAssetId, soundPitch, rarity }
 --------------------------------------------------------------------------------
 
-local function key(keyId: string, name: string, rarity: RarityName, soundAssetId: string, soundPitch: number): KeyDef
-    return { keyId = keyId, name = name, rarity = rarity, soundAssetId = soundAssetId, soundPitch = soundPitch }
+local function key(
+    keyId: string,
+    name: string,
+    rarity: RarityName,
+    soundAssetId: string,
+    soundPitch: number,
+    layerAssetId: string?,
+    layerPitch: number?
+): KeyDef
+    return {
+        keyId = keyId,
+        name = name,
+        rarity = rarity,
+        soundAssetId = soundAssetId,
+        soundPitch = soundPitch,
+        layerAssetId = layerAssetId,
+        layerPitch = layerPitch,
+    }
 end
 
 local function fusionKey(
@@ -125,30 +141,35 @@ local function fusionKey(
     name: string,
     rarity: RarityName,
     soundAssetId: string,
-    soundPitch: number
+    soundPitch: number,
+    layerAssetId: string?,
+    layerPitch: number?
 ): KeyDef
-    local def = key(keyId, name, rarity, soundAssetId, soundPitch)
+    local def = key(keyId, name, rarity, soundAssetId, soundPitch, layerAssetId, layerPitch)
     def.fusionOnly = true
     return def
 end
 
 -- Keys are satisfying TEXTURE sounds (honey, chocolate, candy…), one per
 -- rarity. The letter shown on a spawned keycap is random and purely cosmetic.
+-- Each key plays TWO layered engine sounds (bright top + low body) tuned for
+-- a satisfying "thocky" ASMR keypress. Swap for real ASMR recordings later
+-- (TODO.md) — the layer system carries over as-is.
 Config.SOUNDS = {
-    key_clicky = key("key_clicky", "Clicky", "Common", SND.Click, 1),
-    key_bulle = key("key_bulle", "Bulle", "Uncommon", SND.Water, 1.5),
-    key_eau = key("key_eau", "Eau", "Rare", SND.Water, 1),
-    key_neige = key("key_neige", "Neige", "Epic", SND.Splat, 1.25),
-    key_bonbons = key("key_bonbons", "Bonbons", "Mythic", SND.Snap, 1.3),
-    key_lave = key("key_lave", "Lave", "Legendary", SND.Bass, 0.7),
-    key_miel = key("key_miel", "Miel", "Secret", SND.Splat, 0.75),
+    key_clicky = key("key_clicky", "Clicky", "Common", SND.Click, 1, SND.Snap, 1.5),
+    key_bulle = key("key_bulle", "Bulle", "Uncommon", SND.Water, 1.6, SND.Ping, 1.3),
+    key_eau = key("key_eau", "Eau", "Rare", SND.Water, 1, SND.Ping, 0.7),
+    key_neige = key("key_neige", "Neige", "Epic", SND.Splat, 1.3, SND.Snap, 1.1),
+    key_bonbons = key("key_bonbons", "Bonbons", "Mythic", SND.Snap, 1.35, SND.Click, 1.3),
+    key_lave = key("key_lave", "Lave", "Legendary", SND.Bass, 0.65, SND.Water, 0.6),
+    key_miel = key("key_miel", "Miel", "Secret", SND.Splat, 0.7, SND.Water, 0.9),
     -- TheRarest (unique across all servers)
-    key_chocolat = key("key_chocolat", "Chocolat", "TheRarest", SND.Snap, 0.6),
+    key_chocolat = key("key_chocolat", "Chocolat", "TheRarest", SND.Snap, 0.55, SND.Bass, 0.9),
     -- Fusion-only outputs (never spawn in the forest)
-    key_caramel = fusionKey("key_caramel", "Caramel", "Rare", SND.Splat, 0.9),
-    key_glace = fusionKey("key_glace", "Glace", "Epic", SND.Shing, 1.2),
-    key_magma = fusionKey("key_magma", "Magma", "Legendary", SND.Bass, 0.5),
-    key_choco_noir = fusionKey("key_choco_noir", "Choco Noir", "Secret", SND.Snap, 0.5),
+    key_caramel = fusionKey("key_caramel", "Caramel", "Rare", SND.Splat, 0.9, SND.Snap, 0.8),
+    key_glace = fusionKey("key_glace", "Glace", "Epic", SND.Shing, 1.2, SND.Ping, 1.5),
+    key_magma = fusionKey("key_magma", "Magma", "Legendary", SND.Bass, 0.5, SND.Splat, 0.6),
+    key_choco_noir = fusionKey("key_choco_noir", "Choco Noir", "Secret", SND.Snap, 0.5, SND.Bass, 0.7),
 } :: { [string]: KeyDef }
 
 --------------------------------------------------------------------------------

@@ -66,8 +66,16 @@ local function watchCharacter(character: Model)
     sound.Name = "KeystepSound"
     sound.RollOffMaxDistance = Config.SOUND_FLOOR.MaxHearDistance
     sound.RollOffMinDistance = 8
-    sound.Volume = 0.6
+    sound.Volume = 0.55
     sound.Parent = root
+
+    -- Low "thock" layered under the bright top note (ASMR body)
+    local layerSound = Instance.new("Sound")
+    layerSound.Name = "KeystepLayer"
+    layerSound.RollOffMaxDistance = Config.SOUND_FLOOR.MaxHearDistance
+    layerSound.RollOffMinDistance = 8
+    layerSound.Volume = 0.35
+    layerSound.Parent = root
 
     local rayParams = RaycastParams.new()
     rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -119,6 +127,11 @@ local function watchCharacter(character: Model)
                 sound.SoundId = keyDef.soundAssetId
                 sound.PlaybackSpeed = keyDef.soundPitch or 1 -- deterministic, no random jitter
                 sound:Play()
+                if keyDef.layerAssetId ~= nil then
+                    layerSound.SoundId = keyDef.layerAssetId :: string
+                    layerSound.PlaybackSpeed = keyDef.layerPitch or 1
+                    layerSound:Play()
+                end
             end
         end
     end)

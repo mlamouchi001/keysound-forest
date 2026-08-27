@@ -20,6 +20,10 @@ export type KeyDef = {
     soundAssetId: string,
     -- playback speed giving each key a distinct voice on shared base sounds
     soundPitch: number?,
+    -- optional second layer played together with the main sound: the low
+    -- "thock" under the bright click, for a fuller ASMR keypress
+    layerAssetId: string?,
+    layerPitch: number?,
     rarity: RarityName,
     -- fusionOnly keys never spawn in the forest; they only come out of the cauldron
     fusionOnly: boolean?,

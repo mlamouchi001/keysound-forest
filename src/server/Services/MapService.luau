@@ -20,14 +20,15 @@ local LEAF_COLORS = {
     Color3.fromRGB(92, 138, 62),
 }
 local ROCK_COLOR = Color3.fromRGB(130, 130, 132)
--- Dark chocolate keyboard look (reference screenshot): near-black caps with
--- brown variations, packed tight, white letters
+-- Colorful mechanical-keyboard look: pastel multicolor caps, dark letters
 local KEYCAP_SHADES = {
-    Color3.fromRGB(42, 36, 33),
-    Color3.fromRGB(52, 44, 40),
-    Color3.fromRGB(36, 31, 29),
-    Color3.fromRGB(60, 48, 42),
-    Color3.fromRGB(96, 70, 52),
+    Color3.fromRGB(255, 182, 193), -- pink
+    Color3.fromRGB(173, 216, 230), -- light blue
+    Color3.fromRGB(191, 237, 204), -- mint
+    Color3.fromRGB(255, 236, 170), -- butter yellow
+    Color3.fromRGB(216, 191, 235), -- lavender
+    Color3.fromRGB(255, 205, 178), -- peach
+    Color3.fromRGB(240, 240, 242), -- off-white
 }
 
 local MapService = {}
@@ -75,7 +76,7 @@ local function buildKeyFloor(rng: Random, parent: Instance)
         Name = "KeySlab",
         Size = Vector3.new(half * 2, floorConfig.SlabTopY, half * 2),
         CFrame = CFrame.new(0, floorConfig.SlabTopY / 2, 0),
-        Color = Color3.fromRGB(18, 15, 14),
+        Color = Color3.fromRGB(96, 96, 102),
         Material = Enum.Material.SmoothPlastic,
         CastShadow = false,
     }, folder)
@@ -106,8 +107,8 @@ local function buildKeyFloor(rng: Random, parent: Instance)
                 letter.BackgroundTransparency = 1
                 letter.Font = Enum.Font.GothamBold
                 letter.TextScaled = true
-                letter.TextTransparency = 0.05
-                letter.TextColor3 = Color3.fromRGB(235, 232, 228)
+                letter.TextTransparency = 0.15
+                letter.TextColor3 = Color3.fromRGB(72, 72, 82)
                 letter.Text = string.char(rng:NextInteger(65, 90))
                 letter.Parent = gui
                 gui.Parent = cap
