@@ -5,6 +5,7 @@
 
 local MODULE_ORDER = {
     "ClientState",
+    "Ambience",
     "Barrier",
     "SoundFloor",
     "InventoryUI",

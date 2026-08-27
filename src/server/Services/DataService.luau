@@ -39,6 +39,9 @@ local PlayerStore = ProfileStore.New("PlayerData", TEMPLATE)
 local profiles: { [Player]: any } = {}
 local loadedCallbacks: { (player: Player, data: ProfileData) -> () } = {}
 local releasedCallbacks: { (player: Player) -> () } = {}
+-- Run SYNCHRONOUSLY right before a leaving player's session ends, so services
+-- can fold volatile state into the profile (e.g. the carried key)
+local beforeSaveCallbacks: { (player: Player, data: ProfileData) -> () } = {}
 local lastSnapshotRequest: { [number]: number } = {}
 
 local DataService = {}
@@ -88,6 +91,12 @@ end
 
 function DataService.OnProfileReleased(callback: (player: Player) -> ())
     table.insert(releasedCallbacks, callback)
+end
+
+-- The callback MUST be synchronous (no yields): it runs between "the player is
+-- leaving" and the final save of their profile.
+function DataService.OnBeforeSave(callback: (player: Player, data: ProfileData) -> ())
+    table.insert(beforeSaveCallbacks, callback)
 end
 
 --------------------------------------------------------------------------------
@@ -213,6 +222,11 @@ local function onPlayerRemoving(player: Player)
     lastSnapshotRequest[player.UserId] = nil
     local profile = profiles[player]
     if profile ~= nil then
+        -- Let services fold their volatile state into the profile, then end
+        -- the session — ProfileStore performs the final save.
+        for _, callback in beforeSaveCallbacks do
+            callback(player, profile.Data :: ProfileData)
+        end
         profile:EndSession()
     end
 end
@@ -252,6 +266,15 @@ function DataService.Init()
     for _, player in Players:GetPlayers() do
         task.spawn(onPlayerAdded, player)
     end
+
+    -- Server shutdown: run the same save path for every remaining player.
+    -- (ProfileStore also guards shutdown internally; this makes it explicit
+    -- and runs our OnBeforeSave hooks.)
+    game:BindToClose(function()
+        for _, player in Players:GetPlayers() do
+            onPlayerRemoving(player)
+        end
+    end)
 
     -- RequestSnapshot(): no payload. Rate-limited; only re-fires the caller's own snapshot.
     Remotes.RequestSnapshot.OnServerEvent:Connect(function(player)

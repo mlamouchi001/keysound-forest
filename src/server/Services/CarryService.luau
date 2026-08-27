@@ -14,6 +14,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local TheRarestClaim = require(script.Parent.Parent.Lib.TheRarestClaim)
+local DataService = require(script.Parent.DataService)
 
 export type CarriedKey = {
     instanceId: string,
@@ -286,16 +287,46 @@ function CarryService.Init()
         end)
     end)
 
+    -- Save on quit: the carried key is folded into the profile right before
+    -- the final save, so leaving mid-transport never loses it (unless the
+    -- bank is full).
+    DataService.OnBeforeSave(function(player, data)
+        local entry = carried[player]
+        if entry == nil then
+            return
+        end
+        carried[player] = nil
+
+        local count = 0
+        for _ in data.Keys do
+            count += 1
+        end
+        if count < Config.BASES.SlotCount then
+            data.Keys[entry.instanceId] = {
+                instanceId = entry.instanceId,
+                keyId = entry.keyId,
+                obtainedAt = os.time(),
+            }
+        elseif isTheRarest(entry.keyId) then
+            -- Could not be banked: the single copy is destroyed, free the
+            -- global claim so it can respawn somewhere in the world.
+            task.spawn(TheRarestClaim.Release)
+        end
+    end)
+
     Players.PlayerRemoving:Connect(function(player)
         meleeLastUse[player.UserId] = nil
         local entry = carried[player]
         if entry == nil then
             return
         end
+        -- Session still active means the OnBeforeSave hook will bank the key
+        -- (it runs from DataService's own PlayerRemoving handler).
+        if DataService.IsSessionActive(player) then
+            return
+        end
+        -- Profile never loaded: the carried key is destroyed with the player.
         carried[player] = nil
-        -- A carried key is not persisted: leaving the server destroys it.
-        -- TheRarest is the exception — free the global claim so the single
-        -- copy can respawn somewhere in the world.
         if isTheRarest(entry.keyId) then
             task.spawn(TheRarestClaim.Release)
         end

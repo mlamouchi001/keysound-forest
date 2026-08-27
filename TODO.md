@@ -28,6 +28,17 @@ et remplacer `soundAssetId` par touche dans
 Idéal pour la version finale : de vrais enregistrements ASMR par texture
 (miel qui colle, chocolat qui craque, neige qui crisse, bulles, lave, eau…).
 
+## Pistes d'ambiance ASMR — ⚠️ ids à remplir
+
+`Config.AMBIENT.Tracks` contient 3 emplacements placeholder. Uploader (ou
+acheter sur le Creator Store, avec licence) des pistes ASMR/lofi longues
+(2-5 min), puis coller leurs ids. La playlist tourne en boucle mélangée côté
+client (volume `Config.AMBIENT.Volume`). Tant que les ids sont des
+placeholders : silence, aucun crash.
+
+Suggestions de textures : pluie douce, tapping/clicks lents, forêt nocturne,
+lofi minimal.
+
 ## Sons UI — ✅ fonctionnels (upgrade optionnel)
 
 Les toasts jouent les sons intégrés définis dans `Config.UI_SOUNDS`

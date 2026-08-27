@@ -329,8 +329,8 @@ Config.SPAWN = {
     IntervalSeconds = 8,
     MaxKeysInWorld = 12,
     -- used only when Workspace/KeySpawns does not provide spawn points
-    ProceduralRadius = 170, -- stay on the keyboard floor
-    ProceduralPointCount = 40,
+    ProceduralRadius = 230, -- stay on the keyboard floor
+    ProceduralPointCount = 50,
     BuyPromptRange = 10,
     UnsoldDespawnSeconds = 60, -- unsold world keys evaporate (TheRarest frees its claim)
 }
@@ -342,9 +342,9 @@ Config.BASES = {
     Count = 8, -- procedural fallback when Workspace/Bases is absent
     SlotCount = 12, -- max keys stored per bank
     -- Bases are scattered randomly (seeded), not on a symmetric ring
-    MinRadius = 120,
-    MaxRadius = 200,
-    MinSpacing = 95, -- minimum distance between two base centers
+    MinRadius = 140,
+    MaxRadius = 260,
+    MinSpacing = 110, -- minimum distance between two base centers
     -- Footprint (incl. walls) used to keep floor tiles and key spawns out
     FootprintX = 52,
     FootprintZ = 68,
@@ -366,7 +366,7 @@ Config.SOUND_FLOOR = {
 --------------------------------------------------------------------------------
 Config.MAP = {
     Seed = 1337, -- deterministic decor layout
-    TreeCount = 250,
+    TreeCount = 320,
     TreeMinHeight = 16, -- trunk height range (studs)
     TreeMaxHeight = 40,
     TreeSpacing = 16, -- minimum distance between two trunks
@@ -380,13 +380,27 @@ Config.MAP = {
     KEYFLOOR = {
         TileSize = 6, -- stud grid pitch (smaller caps)
         Gap = 0.8, -- groove width between caps
-        HalfExtent = 180, -- paved square: -HalfExtent..+HalfExtent
-        LetterChance = 1, -- every cap shows a letter
+        HalfExtent = 240, -- paved square: -HalfExtent..+HalfExtent
+        LetterChance = 0.5, -- fraction of caps showing a letter (perf budget)
         CapHeight = 2, -- tall caps: deep grooves and a bigger press travel
         CapTopY = 1.6, -- world height of the cap surface
         SlabTopY = 0.4, -- world height of the groove floor
         PressDepth = 1, -- how far a cap sinks underfoot
         PressSeconds = 0.07, -- sink duration (release is ~2x slower)
+    },
+}
+
+--------------------------------------------------------------------------------
+-- ASMR ambience playlist (looping background tracks, client-side)
+-- Replace the placeholder ids with uploaded ASMR/lofi tracks (see TODO.md);
+-- placeholder slots are skipped, silence until real ids are pasted.
+--------------------------------------------------------------------------------
+Config.AMBIENT = {
+    Volume = 0.3,
+    Tracks = {
+        "rbxassetid://0", -- ASMR piste 1 (ex: pluie douce / tapping)
+        "rbxassetid://0", -- ASMR piste 2 (ex: chuchotements de forêt)
+        "rbxassetid://0", -- ASMR piste 3 (ex: lofi calme)
     },
 }
 
