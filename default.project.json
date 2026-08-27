@@ -37,11 +37,11 @@
         "$className": "Part",
         "$properties": {
           "Anchored": true,
-          "Material": "Grass",
+          "Material": "SmoothPlastic",
           "Color": [
-            0.22745,
-            0.40784,
-            0.21176
+            0.07,
+            0.06,
+            0.055
           ],
           "Locked": true,
           "Position": [

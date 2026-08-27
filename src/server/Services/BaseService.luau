@@ -1,10 +1,12 @@
 --!strict
--- Assigns a base to every player, renders their stored keys on display slots,
--- and owns the two state transitions that persist keys:
---   deposit: hand -> profile (the ONLY place a key enters ProfileStore)
---   theft/withdraw: profile -> hand
--- Both transitions are synchronous (no yields), so a key can never exist in two
--- places at once. Milestone 5 adds the closable barrier.
+-- Assigns a base to every player and owns the two state transitions that
+-- persist keys:
+--   deposit: hand -> profile — walk into the claim zone with a carried key
+--   theft:   profile -> hand — a thief opens a CABINET (barrier open) and
+--            grabs a RANDOM stored key
+-- Both transitions are synchronous (no yields), so a key can never exist in
+-- two places at once. Stored keys are hidden inside wall cabinets (no physical
+-- displays); the owner browses them through the inventory UI.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,27 +22,30 @@ local DataService = require(script.Parent.DataService)
 
 local DISTANCE_TOLERANCE = 1.5
 -- Steal-a-Brainrot-style base: a walled enclosure with ONE front gate covered
--- by the energy barrier, and key podiums lined along the side walls.
+-- by the laser barrier, cabinets along both side walls, a flat outlined claim
+-- zone at the back, a red lock disc, and the fuse machine.
 local FLOOR_SIZE = Vector3.new(48, 1, 64)
 local WALL_HEIGHT = 12
 local WALL_THICKNESS = 2
 local GATE_WIDTH = 14
 local BARRIER_TICK_SECONDS = 0.25
+local CABINETS_PER_SIDE = 3
+local CLAIM_ZONE_SIZE = 12
+local DEPOSIT_TOUCH_DEBOUNCE = 0.5
+
+local rng = Random.new()
 
 export type BaseState = {
     model: Model,
     floor: Part,
-    depositPad: Part,
-    slotsFolder: Folder,
+    claimSensor: Part,
+    claimOutline: { Part },
+    cabinets: { Part },
     barrierLever: Part,
-    soundStation: Part,
     walls: { Part },
     lasers: { Part },
     barrierApplied: boolean,
     owner: Player?,
-    displays: { [string]: Part },
-    slotOf: { [string]: number },
-    usedSlots: { [number]: boolean },
 }
 
 local bases: { BaseState } = {}
@@ -59,6 +64,14 @@ local function getRoot(player: Player): BasePart?
         return root
     end
     return nil
+end
+
+local function countKeys(data: Types.ProfileData): number
+    local count = 0
+    for _ in data.Keys do
+        count += 1
+    end
+    return count
 end
 
 --------------------------------------------------------------------------------
@@ -86,14 +99,123 @@ local function makeSign(part: Part, text: string, color: Color3)
     billboard.Parent = part
 end
 
--- Podiums run in two rows along the side walls, leaving a central walkway
--- from the gate to the deposit pad (front gate is at object-space -Z).
-local function slotCFrame(base: BaseState, slotIndex: number): CFrame
-    local side = (slotIndex - 1) % 2
-    local row = (slotIndex - 1) // 2
-    local x = if side == 0 then -18 else 18
-    local z = -18 + row * 7
-    return base.floor.CFrame * CFrame.new(x, base.floor.Size.Y / 2 + 1, z)
+-- Wall cabinet holding the stored keys (invisible contents). Owner: opens the
+-- inventory UI (client-side, tag "Cabinet"). Thief: steals a random key.
+local function buildCabinet(cframe: CFrame, mirrored: boolean): Part
+    local cabinet = Instance.new("Part")
+    cabinet.Name = "Cabinet"
+    cabinet.Size = Vector3.new(2.5, 8, 10)
+    cabinet.Color = Color3.fromRGB(72, 54, 40)
+    cabinet.Material = Enum.Material.Wood
+    cabinet.Anchored = true
+    cabinet.CFrame = cframe
+
+    -- Door lines + handles for a furniture look
+    local doorSplit = Instance.new("Part")
+    doorSplit.Name = "DoorSplit"
+    doorSplit.Size = Vector3.new(0.2, 7.4, 0.3)
+    doorSplit.Color = Color3.fromRGB(50, 38, 28)
+    doorSplit.Material = Enum.Material.Wood
+    doorSplit.Anchored = true
+    doorSplit.CanCollide = false
+    doorSplit.CFrame = cframe * CFrame.new(if mirrored then -1.3 else 1.3, 0, 0)
+    doorSplit.Parent = cabinet
+
+    for _, handleZ in { -1, 1 } do
+        local handle = Instance.new("Part")
+        handle.Name = "Handle"
+        handle.Size = Vector3.new(0.3, 1.6, 0.3)
+        handle.Color = Color3.fromRGB(200, 180, 120)
+        handle.Material = Enum.Material.Metal
+        handle.Anchored = true
+        handle.CanCollide = false
+        handle.CFrame = cframe * CFrame.new(if mirrored then -1.35 else 1.35, 0, handleZ)
+        handle.Parent = cabinet
+    end
+
+    return cabinet
+end
+
+-- Fuse machine: a proper 3D model built from parts — pot on legs, funnel,
+-- glowing brew, wall pipe and the pull lever. The main part keeps the name
+-- "Cauldron" for CauldronService's nearest-machine lookup.
+local function buildFuseMachine(cframe: CFrame): (Part, Part)
+    local pot = Instance.new("Part")
+    pot.Name = "Cauldron"
+    pot.Shape = Enum.PartType.Cylinder
+    pot.Size = Vector3.new(5, 7, 7) -- height 5 (X axis), diameter 7
+    pot.Color = Color3.fromRGB(45, 42, 50)
+    pot.Material = Enum.Material.Metal
+    pot.Anchored = true
+    pot.CFrame = cframe * CFrame.new(0, 3.5, 0) * CFrame.Angles(0, 0, math.pi / 2)
+
+    local rim = Instance.new("Part")
+    rim.Name = "Rim"
+    rim.Shape = Enum.PartType.Cylinder
+    rim.Size = Vector3.new(0.8, 8, 8)
+    rim.Color = Color3.fromRGB(70, 65, 78)
+    rim.Material = Enum.Material.Metal
+    rim.Anchored = true
+    rim.CanCollide = false
+    rim.CFrame = cframe * CFrame.new(0, 6, 0) * CFrame.Angles(0, 0, math.pi / 2)
+    rim.Parent = pot
+
+    local brew = Instance.new("Part")
+    brew.Name = "Brew"
+    brew.Shape = Enum.PartType.Cylinder
+    brew.Size = Vector3.new(0.4, 6.4, 6.4)
+    brew.Color = Color3.fromRGB(170, 90, 255)
+    brew.Material = Enum.Material.Neon
+    brew.Anchored = true
+    brew.CanCollide = false
+    brew.CFrame = cframe * CFrame.new(0, 6.1, 0) * CFrame.Angles(0, 0, math.pi / 2)
+    brew.Parent = pot
+
+    for legIndex = 1, 3 do
+        local angle = legIndex / 3 * 2 * math.pi
+        local leg = Instance.new("Part")
+        leg.Name = "Leg"
+        leg.Size = Vector3.new(0.8, 2.2, 0.8)
+        leg.Color = Color3.fromRGB(30, 28, 34)
+        leg.Material = Enum.Material.Metal
+        leg.Anchored = true
+        leg.CFrame = cframe * CFrame.new(math.cos(angle) * 2.8, 1.1, math.sin(angle) * 2.8) * CFrame.Angles(0.15, 0, 0)
+        leg.Parent = pot
+    end
+
+    local funnel = Instance.new("Part")
+    funnel.Name = "Funnel"
+    funnel.Shape = Enum.PartType.Cylinder
+    funnel.Size = Vector3.new(2.2, 3, 3)
+    funnel.Color = Color3.fromRGB(70, 65, 78)
+    funnel.Material = Enum.Material.Metal
+    funnel.Anchored = true
+    funnel.CanCollide = false
+    funnel.CFrame = cframe * CFrame.new(0, 8, 0) * CFrame.Angles(0, 0, math.pi / 2)
+    funnel.Parent = pot
+
+    local pipe = Instance.new("Part")
+    pipe.Name = "Pipe"
+    pipe.Shape = Enum.PartType.Cylinder
+    pipe.Size = Vector3.new(6, 1.2, 1.2)
+    pipe.Color = Color3.fromRGB(60, 56, 66)
+    pipe.Material = Enum.Material.Metal
+    pipe.Anchored = true
+    pipe.CanCollide = false
+    pipe.CFrame = cframe * CFrame.new(3, 7.5, 1.5) * CFrame.Angles(0, 0.4, 0.5)
+    pipe.Parent = pot
+
+    local lever = Instance.new("Part")
+    lever.Name = "Lever"
+    lever.Size = Vector3.new(0.5, 3, 0.5)
+    lever.Color = Color3.fromRGB(230, 60, 60)
+    lever.Material = Enum.Material.Neon
+    lever.Anchored = true
+    lever.CanCollide = false
+    lever.CFrame = cframe * CFrame.new(-3.8, 5, -1) * CFrame.Angles(-0.5, 0, 0)
+    lever.Parent = pot
+
+    return pot, lever
 end
 
 local function buildBase(index: number, cframe: CFrame): BaseState
@@ -205,18 +327,51 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         table.insert(lasers, laser)
     end
 
-    local depositPad = Instance.new("Part")
-    depositPad.Name = "DepositPad"
-    depositPad.Size = Vector3.new(8, 0.5, 8)
-    depositPad.Color = Color3.fromRGB(90, 90, 90)
-    depositPad.Material = Enum.Material.Neon
-    depositPad.Anchored = true
-    depositPad.CFrame = cframe * CFrame.new(0, floorTop + 0.25, halfZ - 8)
-    depositPad.Parent = model
+    -- Claim zone: a flat OUTLINED square on the floor at the back (like the
+    -- reference "zone de collecte"). Walking into it with a carried key banks
+    -- the key automatically — no button, no prompt.
+    local zoneCenter = CFrame.new(0, 0, halfZ - 10)
+    local claimOutline: { Part } = {}
+    local borderSpecs = {
+        { size = Vector3.new(CLAIM_ZONE_SIZE + 0.8, 0.25, 0.8), offset = Vector3.new(0, 0, -CLAIM_ZONE_SIZE / 2) },
+        { size = Vector3.new(CLAIM_ZONE_SIZE + 0.8, 0.25, 0.8), offset = Vector3.new(0, 0, CLAIM_ZONE_SIZE / 2) },
+        { size = Vector3.new(0.8, 0.25, CLAIM_ZONE_SIZE + 0.8), offset = Vector3.new(-CLAIM_ZONE_SIZE / 2, 0, 0) },
+        { size = Vector3.new(0.8, 0.25, CLAIM_ZONE_SIZE + 0.8), offset = Vector3.new(CLAIM_ZONE_SIZE / 2, 0, 0) },
+    }
+    for borderIndex, spec in borderSpecs do
+        local border = Instance.new("Part")
+        border.Name = `ClaimBorder_{borderIndex}`
+        border.Size = spec.size
+        border.Color = Color3.fromRGB(90, 90, 90)
+        border.Material = Enum.Material.Neon
+        border.Anchored = true
+        border.CanCollide = false
+        border.CFrame = cframe * zoneCenter * CFrame.new(spec.offset + Vector3.new(0, floorTop + 0.13, 0))
+        border.Parent = model
+        table.insert(claimOutline, border)
+    end
 
-    local slotsFolder = Instance.new("Folder")
-    slotsFolder.Name = "Slots"
-    slotsFolder.Parent = model
+    local claimSensor = Instance.new("Part")
+    claimSensor.Name = "ClaimSensor"
+    claimSensor.Size = Vector3.new(CLAIM_ZONE_SIZE, 4, CLAIM_ZONE_SIZE)
+    claimSensor.Transparency = 1
+    claimSensor.Anchored = true
+    claimSensor.CanCollide = false
+    claimSensor.CFrame = cframe * zoneCenter * CFrame.new(0, floorTop + 2, 0)
+    claimSensor.Parent = model
+    makeSign(claimSensor, "💰 CLAIM", Color3.fromRGB(120, 230, 150))
+
+    -- Cabinets along BOTH side walls: the stored keys live inside them
+    local cabinets: { Part } = {}
+    for side = 0, 1 do
+        local x = if side == 0 then -halfX + 1.6 else halfX - 1.6
+        for cabinetIndex = 1, CABINETS_PER_SIDE do
+            local z = -16 + (cabinetIndex - 1) * 14
+            local cabinet = buildCabinet(cframe * CFrame.new(x, floorTop + 4, z), side == 1)
+            cabinet.Parent = model
+            table.insert(cabinets, cabinet)
+        end
+    end
 
     -- Red LOCK disc on the floor of the central walkway: the owner steps on it
     -- (or presses E) to slam the barrier shut behind an intruder
@@ -230,40 +385,11 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     barrierLever.CanCollide = false
     barrierLever.CFrame = cframe * CFrame.new(0, floorTop + 0.2, -8) * CFrame.Angles(0, 0, math.pi / 2)
     barrierLever.Parent = model
+    makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
 
-    -- Jukebox: cycles the owner's equipped walking sound through their keys
-    local soundStation = Instance.new("Part")
-    soundStation.Name = "SoundStation"
-    soundStation.Size = Vector3.new(3, 3, 3)
-    soundStation.Color = Color3.fromRGB(80, 120, 220)
-    soundStation.Material = Enum.Material.Neon
-    soundStation.Anchored = true
-    soundStation.CFrame = cframe * CFrame.new(-10, floorTop + 1.5, halfZ - 8)
-    soundStation.Parent = model
-
-    -- Fuse MACHINE (Steal-a-Brainrot style): a box with a pull lever. Pulling
-    -- the lever opens the fusion menu on the player's client (CauldronUI); the
-    -- fusion itself is validated server-side against the nearest machine
-    -- (CauldronService). The part keeps the name "Cauldron" for that lookup.
-    local fuseMachine = Instance.new("Part")
-    fuseMachine.Name = "Cauldron"
-    fuseMachine.Size = Vector3.new(5, 5, 4)
-    fuseMachine.Color = Color3.fromRGB(120, 80, 200)
-    fuseMachine.Material = Enum.Material.Metal
-    fuseMachine.Anchored = true
-    fuseMachine.CFrame = cframe * CFrame.new(10, floorTop + 2.5, halfZ - 8)
+    -- Fuse machine in the back corner
+    local fuseMachine, fuseLever = buildFuseMachine(cframe * CFrame.new(14, floorTop, halfZ - 10))
     fuseMachine.Parent = model
-
-    local fuseLever = Instance.new("Part")
-    fuseLever.Name = "Lever"
-    fuseLever.Size = Vector3.new(0.5, 3, 0.5)
-    fuseLever.Color = Color3.fromRGB(230, 60, 60)
-    fuseLever.Material = Enum.Material.Neon
-    fuseLever.Anchored = true
-    fuseLever.CanCollide = false
-    fuseLever.CFrame = cframe * CFrame.new(10, floorTop + 6, halfZ - 9.5) * CFrame.Angles(-0.5, 0, 0)
-    fuseLever.Parent = fuseMachine
-
     makeSign(fuseMachine, "⚗️ FUSE", Color3.fromRGB(200, 140, 255))
     local fusePrompt = Instance.new("ProximityPrompt")
     fusePrompt.ActionText = "Pull lever"
@@ -272,26 +398,19 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     fusePrompt.RequiresLineOfSight = false
     fusePrompt.Parent = fuseLever
 
-    makeSign(depositPad, "💰 DEPOSIT", Color3.fromRGB(120, 230, 150))
-    makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
-    makeSign(soundStation, "🎵 SOUND", Color3.fromRGB(140, 180, 255))
-
     model.Parent = Workspace:FindFirstChild("Bases")
 
     return {
         model = model,
         floor = floor,
-        depositPad = depositPad,
-        slotsFolder = slotsFolder,
+        claimSensor = claimSensor,
+        claimOutline = claimOutline,
+        cabinets = cabinets,
         barrierLever = barrierLever,
-        soundStation = soundStation,
         walls = { barrierDoor },
         lasers = lasers,
         barrierApplied = false,
         owner = nil,
-        displays = {},
-        slotOf = {},
-        usedSlots = {},
     }
 end
 
@@ -374,12 +493,9 @@ local function tryCloseBarrier(player: Player)
 end
 
 --------------------------------------------------------------------------------
--- Key displays (stored keys shown on slots, steal/withdraw prompts)
+-- Base value (replicated attribute shown on the gate sign)
 --------------------------------------------------------------------------------
 
-local removeDisplay: (base: BaseState, instanceId: string) -> ()
-
--- Total shop value of the keys stored in a base, shown on the base billboard
 local function updateBaseValue(base: BaseState)
     local owner = base.owner
     local data = if owner then DataService.GetData(owner) else nil
@@ -397,225 +513,97 @@ local function updateBaseValue(base: BaseState)
     base.model:SetAttribute("BaseValue", total)
 end
 
--- profile -> hand. Owner withdraws freely; a thief must get past the barrier.
-local function onDisplayTriggered(base: BaseState, part: Part, actor: Player)
-    if part:GetAttribute("Busy") == true or part.Parent == nil then
-        return
+-- Kept for CauldronService: after a fusion mutates the stored keys, refresh
+-- the replicated base value (there are no physical displays anymore).
+function BaseService.SyncDisplays(player: Player)
+    local base = baseOf[player]
+    if base ~= nil then
+        updateBaseValue(base)
     end
+end
+
+--------------------------------------------------------------------------------
+-- Cabinet theft: profile -> hand, a RANDOM stored key
+--------------------------------------------------------------------------------
+
+local function onCabinetTriggered(base: BaseState, cabinet: Part, actor: Player)
     local owner = base.owner
-    if owner == nil then
-        return
-    end
-    local instanceId = part:GetAttribute("InstanceId")
-    local keyId = part:GetAttribute("KeyId")
-    if typeof(instanceId) ~= "string" or typeof(keyId) ~= "string" then
-        return
+    if owner == nil or actor == owner then
+        return -- the owner's interaction opens the inventory UI client-side
     end
 
+    -- Server-side validations: distance, barrier, hands, owner state
     local root = getRoot(actor)
     if root == nil then
         return
     end
-    if (root.Position - part.Position).Magnitude > Config.CARRY.PickupPromptRange * DISTANCE_TOLERANCE then
+    if (root.Position - cabinet.Position).Magnitude > Config.CARRY.PickupPromptRange * DISTANCE_TOLERANCE then
+        return
+    end
+    if BaseService.IsBarrierClosed(base) then
+        notify(actor, "Error", "The barrier is closed!")
         return
     end
     if CarryService.IsCarrying(actor) then
         notify(actor, "Error", "Your hands are full!")
         return
     end
-
     local ownerData = DataService.GetData(owner)
-    if ownerData == nil or ownerData.Keys[instanceId] == nil then
+    if ownerData == nil then
         return
     end
 
-    local isTheft = actor ~= owner
-    if isTheft and BaseService.IsBarrierClosed(base) then
-        notify(actor, "Error", "The barrier is closed!")
+    local stored: { Types.KeyInstance } = {}
+    for _, keyInstance in ownerData.Keys do
+        table.insert(stored, keyInstance)
+    end
+    if #stored == 0 then
+        notify(actor, "Info", "The cabinets are empty…")
         return
     end
 
-    -- Commit: everything below is synchronous — the key leaves the profile and
-    -- reaches the thief's hand with no yield in between (no duplication window).
-    part:SetAttribute("Busy", true)
-    ownerData.Keys[instanceId] = nil
-    if ownerData.EquippedInstanceId == instanceId then
+    -- Commit: synchronous — the random key leaves the profile and reaches the
+    -- thief's hand with no yield in between (no duplication window).
+    local target = stored[rng:NextInteger(1, #stored)]
+    ownerData.Keys[target.instanceId] = nil
+    if ownerData.EquippedInstanceId == target.instanceId then
         ownerData.EquippedInstanceId = nil
     end
-    if not CarryService.Give(actor, keyId, instanceId) then
-        -- Defensive revert; IsCarrying was checked above so this cannot happen.
-        ownerData.Keys[instanceId] = { instanceId = instanceId, keyId = keyId, obtainedAt = os.time() }
-        part:SetAttribute("Busy", nil)
+    if not CarryService.Give(actor, target.keyId, target.instanceId) then
+        ownerData.Keys[target.instanceId] = target -- defensive revert
         return
     end
-    removeDisplay(base, instanceId)
 
-    local keyName = Config.SOUNDS[keyId].name
-    if isTheft then
-        ownerData.Stats.KeysLostToTheft += 1
-        local actorData = DataService.GetData(actor)
-        if actorData ~= nil then
-            actorData.Stats.KeysStolen += 1
-        end
-        notify(owner, "Theft", `{actor.DisplayName} stole your {keyName}!`)
-        notify(actor, "Success", `You stole {keyName}! Bring it to your base.`)
-    else
-        notify(actor, "Info", `You picked up your {keyName}.`)
+    local keyDef = Config.SOUNDS[target.keyId]
+    local keyName = if keyDef then keyDef.name else target.keyId
+    ownerData.Stats.KeysLostToTheft += 1
+    local actorData = DataService.GetData(actor)
+    if actorData ~= nil then
+        actorData.Stats.KeysStolen += 1
     end
+    notify(owner, "Theft", `{actor.DisplayName} stole your {keyName} from a cabinet!`)
+    notify(actor, "Success", `You grabbed {keyName}! Run to your base!`)
     updateBaseValue(base)
     DataService.Replicate(owner)
 end
 
-local function createDisplay(base: BaseState, keyInstance: Types.KeyInstance): boolean
-    local keyDef = Config.SOUNDS[keyInstance.keyId]
-    if keyDef == nil then
-        return false
-    end
-    local slotIndex: number? = nil
-    for index = 1, Config.BASES.SlotCount do
-        if not base.usedSlots[index] then
-            slotIndex = index
-            break
-        end
-    end
-    if slotIndex == nil then
-        return false -- base full
-    end
-
-    local rarity = Config.RarityByName[keyDef.rarity]
-    local part = Instance.new("Part")
-    part.Name = keyInstance.keyId
-    part.Size = Vector3.new(2, 0.8, 2)
-    part.Color = rarity.color
-    part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-    part.Anchored = true
-    part.CFrame = slotCFrame(base, slotIndex) * CFrame.new(0, 1.4, 0)
-    part:SetAttribute("InstanceId", keyInstance.instanceId)
-    part:SetAttribute("KeyId", keyInstance.keyId)
-    part:SetAttribute("Rarity", keyDef.rarity)
-
-    -- Podium under the key (destroyed together with the key part)
-    local pedestal = Instance.new("Part")
-    pedestal.Name = "Pedestal"
-    pedestal.Size = Vector3.new(3, 2, 3)
-    pedestal.Color = Color3.fromRGB(70, 70, 75)
-    pedestal.Material = Enum.Material.SmoothPlastic
-    pedestal.Anchored = true
-    pedestal.CFrame = slotCFrame(base, slotIndex)
-    pedestal.Parent = part
-
-    -- Brainrot-style label: name, rarity and income per second
-    local incomePerSec = Config.ECONOMY.IncomePerSecBase * rarity.valueMultiplier
-    local billboard = Instance.new("BillboardGui")
-    billboard.Name = "KeyLabel"
-    billboard.Size = UDim2.fromOffset(150, 46)
-    billboard.StudsOffsetWorldSpace = Vector3.new(0, 2.5, 0)
-    billboard.MaxDistance = 80
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.fromScale(1, 1)
-    label.BackgroundTransparency = 1
-    label.TextScaled = true
-    label.Font = Enum.Font.GothamBold
-    label.TextColor3 = rarity.color
-    label.TextStrokeTransparency = 0.3
-    label.Text = `{keyDef.name}\n{keyDef.rarity} · 💰{incomePerSec}/s`
-    label.Parent = billboard
-    billboard.Parent = part
-
-    local prompt = Instance.new("ProximityPrompt")
-    prompt.ActionText = "Take"
-    prompt.ObjectText = `{keyDef.name} [{keyDef.rarity}]`
-    prompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-    prompt.RequiresLineOfSight = false
-    prompt.Parent = part
-    prompt.Triggered:Connect(function(actor: Player)
-        onDisplayTriggered(base, part, actor)
-    end)
-
-    part.Parent = base.slotsFolder
-    base.usedSlots[slotIndex] = true
-    base.slotOf[keyInstance.instanceId] = slotIndex
-    base.displays[keyInstance.instanceId] = part
-    return true
-end
-
-removeDisplay = function(base: BaseState, instanceId: string)
-    local part = base.displays[instanceId]
-    if part ~= nil then
-        part:Destroy()
-    end
-    base.displays[instanceId] = nil
-    local slotIndex = base.slotOf[instanceId]
-    if slotIndex ~= nil then
-        base.usedSlots[slotIndex] = nil
-    end
-    base.slotOf[instanceId] = nil
-end
-
-local function countDisplays(base: BaseState): number
-    local count = 0
-    for _ in base.displays do
-        count += 1
-    end
-    return count
-end
-
--- Reconcile the physical displays with the profile after out-of-band inventory
--- changes (cauldron fusion consumes/creates stored keys).
-function BaseService.SyncDisplays(player: Player)
-    local base = baseOf[player]
-    if base == nil then
-        return
-    end
-    local data = DataService.GetData(player)
-    if data == nil then
-        return
-    end
-
-    local stale: { string } = {}
-    for instanceId in base.displays do
-        if data.Keys[instanceId] == nil then
-            table.insert(stale, instanceId)
-        end
-    end
-    for _, instanceId in stale do
-        removeDisplay(base, instanceId)
-    end
-
-    for instanceId, keyInstance in data.Keys do
-        if base.displays[instanceId] == nil then
-            createDisplay(base, keyInstance)
-        end
-    end
-    updateBaseValue(base)
-end
-
 --------------------------------------------------------------------------------
--- Deposit: hand -> profile
+-- Claim zone: hand -> profile, automatic on walk-in
 --------------------------------------------------------------------------------
 
-local function onDepositTriggered(base: BaseState, player: Player)
+local function onClaimTouched(base: BaseState, player: Player)
     if base.owner ~= player then
-        notify(player, "Error", "This is not your base!")
-        return
-    end
-    local data = DataService.GetData(player)
-    if data == nil then
-        return
-    end
-    local root = getRoot(player)
-    if root == nil then
-        return
-    end
-    if (root.Position - base.depositPad.Position).Magnitude > Config.CARRY.PickupPromptRange * DISTANCE_TOLERANCE then
-        return
+        return -- silent for visitors
     end
     if not CarryService.IsCarrying(player) then
-        notify(player, "Info", "You are not carrying any key.")
         return
     end
-    if countDisplays(base) >= Config.BASES.SlotCount then
-        notify(player, "Error", "Your base is full!")
+    local data = DataService.GetData(player)
+    if data == nil then
+        return
+    end
+    if countKeys(data) >= Config.BASES.SlotCount then
+        notify(player, "Error", "Your cabinets are full!")
         return
     end
 
@@ -624,59 +612,16 @@ local function onDepositTriggered(base: BaseState, player: Player)
     if entry == nil then
         return
     end
-    local keyInstance: Types.KeyInstance = {
+    data.Keys[entry.instanceId] = {
         instanceId = entry.instanceId,
         keyId = entry.keyId,
         obtainedAt = os.time(),
     }
-    data.Keys[entry.instanceId] = keyInstance
-    createDisplay(base, keyInstance)
     updateBaseValue(base)
     DataService.Replicate(player)
-    notify(player, "Success", `{Config.SOUNDS[entry.keyId].name} is now safe in your base!`)
-end
-
---------------------------------------------------------------------------------
--- Sound station: cycle the equipped walking sound through the stored keys.
--- Owner only; SoundFloorService's reconcile loop replicates the change.
---------------------------------------------------------------------------------
-
-local function onSoundStationTriggered(base: BaseState, player: Player)
-    if base.owner ~= player then
-        notify(player, "Error", "This is not your base!")
-        return
-    end
-    local data = DataService.GetData(player)
-    if data == nil then
-        return
-    end
-
-    local keys: { Types.KeyInstance } = {}
-    for _, keyInstance in data.Keys do
-        table.insert(keys, keyInstance)
-    end
-    if #keys == 0 then
-        notify(player, "Info", "Bank a key first to equip its sound!")
-        return
-    end
-    table.sort(keys, function(a, b)
-        return a.obtainedAt < b.obtainedAt
-    end)
-
-    local currentIndex = 0
-    for index, keyInstance in keys do
-        if keyInstance.instanceId == data.EquippedInstanceId then
-            currentIndex = index
-            break
-        end
-    end
-    local nextKey = keys[currentIndex % #keys + 1]
-    data.EquippedInstanceId = nextKey.instanceId
-    DataService.Replicate(player)
-
-    local keyDef = Config.SOUNDS[nextKey.keyId]
-    local keyName = if keyDef then keyDef.name else nextKey.keyId
-    notify(player, "Success", `Now walking on: {keyName} 🎵`)
+    local keyDef = Config.SOUNDS[entry.keyId]
+    local keyName = if keyDef then keyDef.name else entry.keyId
+    notify(player, "Success", `{keyName} is safe in your cabinets!`)
 end
 
 --------------------------------------------------------------------------------
@@ -687,6 +632,12 @@ function BaseService.GetBaseOf(player: Player): BaseState?
     return baseOf[player]
 end
 
+local function setZoneColor(base: BaseState, color: Color3)
+    for _, border in base.claimOutline do
+        border.Color = color
+    end
+end
+
 local function teleportToBase(player: Player, base: BaseState)
     local character = player.Character
     if character ~= nil then
@@ -694,7 +645,7 @@ local function teleportToBase(player: Player, base: BaseState)
     end
 end
 
-local function assignBase(player: Player, data: Types.ProfileData)
+local function assignBase(player: Player)
     if baseOf[player] ~= nil then
         return
     end
@@ -714,11 +665,7 @@ local function assignBase(player: Player, data: Types.ProfileData)
     base.owner = player
     base.model:SetAttribute("OwnerUserId", player.UserId)
     base.model:SetAttribute("OwnerName", player.DisplayName)
-    base.depositPad.Color = Color3.fromRGB(80, 200, 120)
-
-    for _, keyInstance in data.Keys do
-        createDisplay(base, keyInstance)
-    end
+    setZoneColor(base, Color3.fromRGB(80, 220, 120))
     updateBaseValue(base)
 
     baseOf[player] = base
@@ -738,16 +685,7 @@ local function releaseBase(player: Player)
     base.model:SetAttribute("BarrierCooldownUntil", nil)
     base.model:SetAttribute("BaseValue", nil)
     applyBarrierPhysics(base, false)
-    base.depositPad.Color = Color3.fromRGB(90, 90, 90)
-    for instanceId in base.displays do
-        local part = base.displays[instanceId]
-        if part ~= nil then
-            part:Destroy()
-        end
-    end
-    base.displays = {}
-    base.slotOf = {}
-    base.usedSlots = {}
+    setZoneColor(base, Color3.fromRGB(90, 90, 90))
 end
 
 --------------------------------------------------------------------------------
@@ -758,15 +696,33 @@ function BaseService.Init()
     createBases()
 
     for _, base in bases do
-        local depositPrompt = Instance.new("ProximityPrompt")
-        depositPrompt.ActionText = "Deposit key"
-        depositPrompt.ObjectText = "Bank"
-        depositPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-        depositPrompt.RequiresLineOfSight = false
-        depositPrompt.Parent = base.depositPad
-        depositPrompt.Triggered:Connect(function(player: Player)
-            onDepositTriggered(base, player)
+        -- Claim zone: automatic deposit on walk-in (debounced)
+        local lastClaimTouch = 0
+        base.claimSensor.Touched:Connect(function(hit: BasePart)
+            local now = os.clock()
+            if now - lastClaimTouch < DEPOSIT_TOUCH_DEBOUNCE then
+                return
+            end
+            local character = hit.Parent
+            local player = if character then Players:GetPlayerFromCharacter(character) else nil
+            if player ~= nil then
+                lastClaimTouch = now
+                onClaimTouched(base, player)
+            end
         end)
+
+        -- Cabinets: inventory for the owner (client UI), random-steal for thieves
+        for _, cabinet in base.cabinets do
+            local prompt = Instance.new("ProximityPrompt")
+            prompt.ActionText = "Open cabinet"
+            prompt.ObjectText = "Cabinet" -- InventoryUI listens for this tag
+            prompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+            prompt.RequiresLineOfSight = false
+            prompt.Parent = cabinet
+            prompt.Triggered:Connect(function(actor: Player)
+                onCabinetTriggered(base, cabinet, actor)
+            end)
+        end
 
         local leverPrompt = Instance.new("ProximityPrompt")
         leverPrompt.ActionText = "Lock base"
@@ -781,36 +737,26 @@ function BaseService.Init()
             end
         end)
         -- Stepping on the red floor disc also locks (owner only, debounced)
-        local lastTouch = 0
+        local lastLockTouch = 0
         base.barrierLever.Touched:Connect(function(hit: BasePart)
             local now = os.clock()
-            if now - lastTouch < 1 then
+            if now - lastLockTouch < 1 then
                 return
             end
             local character = hit.Parent
             local player = if character then Players:GetPlayerFromCharacter(character) else nil
             if player ~= nil and base.owner == player then
-                lastTouch = now
+                lastLockTouch = now
                 tryCloseBarrier(player)
             end
         end)
-
-        local soundPrompt = Instance.new("ProximityPrompt")
-        soundPrompt.ActionText = "Change sound"
-        soundPrompt.ObjectText = "Jukebox"
-        soundPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-        soundPrompt.RequiresLineOfSight = false
-        soundPrompt.Parent = base.soundStation
-        soundPrompt.Triggered:Connect(function(player: Player)
-            onSoundStationTriggered(base, player)
-        end)
     end
 
-    -- CloseBarrier(): no payload. Same validation path as the lever.
+    -- CloseBarrier(): no payload. Same validation path as the lock disc.
     Remotes.CloseBarrier.OnServerEvent:Connect(tryCloseBarrier)
 
-    DataService.OnProfileLoaded(function(player, data)
-        assignBase(player, data)
+    DataService.OnProfileLoaded(function(player, _data)
+        assignBase(player)
     end)
     DataService.OnProfileReleased(function(player)
         releaseBase(player)
