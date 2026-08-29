@@ -15,9 +15,12 @@ local Types = require(ReplicatedStorage.Shared.Types)
 
 local CarryService = require(script.Parent.CarryService)
 local DataService = require(script.Parent.DataService)
+local MonetizationService = require(script.Parent.MonetizationService)
 
 local capeLastUse: { [number]: number } = {}
 local sniperLastUse: { [number]: number } = {}
+local freezeLastUse: { [number]: number } = {}
+local boomboxLastUse: { [number]: number } = {}
 local INVISIBLE_ATTRIBUTE = "InvisibleUntil" -- replicated character attribute
 
 local ToolService = {}
@@ -98,6 +101,128 @@ local function trySniper(player: Player)
     if CarryService.ForceDrop(bestTarget) then
         notify(player, "Success", `Sniped {bestTarget.DisplayName}'s key!`)
     end
+end
+
+-- Freeze Slap (game pass): freezes the nearest player in range for a few
+-- seconds — WalkSpeed/Jump zeroed server-side, wrapped in an ice block.
+local function tryFreezeSlap(player: Player)
+    if not MonetizationService.OwnsPass(player, "freeze_slap") then
+        return
+    end
+    local now = os.clock()
+    local last = freezeLastUse[player.UserId]
+    if last ~= nil and now - last < Config.FREEZE_SLAP.Cooldown then
+        return
+    end
+
+    local attackerRoot = getRoot(player)
+    if attackerRoot == nil then
+        return
+    end
+    local bestTarget: Player? = nil
+    local bestDistance = Config.FREEZE_SLAP.Range
+    for _, other in Players:GetPlayers() do
+        if other ~= player then
+            local otherRoot = getRoot(other)
+            if otherRoot ~= nil then
+                local distance = (otherRoot.Position - attackerRoot.Position).Magnitude
+                if distance <= bestDistance then
+                    bestDistance = distance
+                    bestTarget = other
+                end
+            end
+        end
+    end
+    if bestTarget == nil then
+        return
+    end
+    local character = bestTarget.Character
+    local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+    local targetRoot = getRoot(bestTarget)
+    if character == nil or humanoid == nil or targetRoot == nil then
+        return
+    end
+    if character:GetAttribute("KsFrozen") == true then
+        return -- already frozen
+    end
+
+    freezeLastUse[player.UserId] = now
+    character:SetAttribute("KsFrozen", true)
+    local originalWalkSpeed = humanoid.WalkSpeed
+    local originalJumpPower = humanoid.JumpPower
+    humanoid.WalkSpeed = 0
+    humanoid.JumpPower = 0
+
+    local ice = Instance.new("Part")
+    ice.Name = "KsIceBlock"
+    ice.Size = Vector3.new(4.5, 6, 3)
+    ice.Color = Color3.fromRGB(150, 210, 255)
+    ice.Material = Enum.Material.Ice
+    ice.Transparency = 0.45
+    ice.CanCollide = false
+    ice.Massless = true
+    ice.CFrame = targetRoot.CFrame
+    local weld = Instance.new("Weld")
+    weld.Part0 = targetRoot
+    weld.Part1 = ice
+    weld.Parent = ice
+    ice.Parent = character
+
+    notify(bestTarget, "Theft", `{player.DisplayName} t'a gelé ! ❄️`)
+    notify(player, "Success", `{bestTarget.DisplayName} est gelé pendant {Config.FREEZE_SLAP.Duration}s !`)
+
+    task.delay(Config.FREEZE_SLAP.Duration, function()
+        ice:Destroy()
+        if character.Parent ~= nil then
+            character:SetAttribute("KsFrozen", nil)
+        end
+        if humanoid.Parent ~= nil then
+            humanoid.WalkSpeed = originalWalkSpeed
+            humanoid.JumpPower = originalJumpPower
+        end
+    end)
+end
+
+-- Boombox (game pass): plays a meme sound at the caller, audible by everyone
+-- nearby. PlayBoombox(trackId) — hostile payload.
+local function onPlayBoombox(player: Player, trackId: unknown)
+    if typeof(trackId) ~= "string" then
+        return
+    end
+    local track = Config.BoomboxTrackById[trackId]
+    if track == nil then
+        return
+    end
+    if not MonetizationService.OwnsPass(player, "boombox") then
+        return
+    end
+    local now = os.clock()
+    local last = boomboxLastUse[player.UserId]
+    if last ~= nil and now - last < Config.BOOMBOX.Cooldown then
+        return
+    end
+    local root = getRoot(player)
+    if root == nil then
+        return
+    end
+    boomboxLastUse[player.UserId] = now
+
+    local sound = Instance.new("Sound")
+    sound.Name = "KsBoombox"
+    if track.assetId ~= "rbxassetid://0" then
+        sound.SoundId = track.assetId
+        sound.PlaybackSpeed = 1
+    else
+        sound.SoundId = track.fallbackId
+        sound.PlaybackSpeed = track.fallbackPitch
+    end
+    sound.Volume = 0.8
+    sound.RollOffMaxDistance = 90
+    sound.Parent = root
+    sound:Play()
+    task.delay(10, function()
+        sound:Destroy()
+    end)
 end
 
 --------------------------------------------------------------------------------
@@ -200,6 +325,61 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             CarryService.TryMelee(player)
         end)
         return tool
+    end
+    if itemId == "freeze_slap" then
+        -- Icy slap paddle: frosted handle, glowing ice head with crystals
+        local tool, handle =
+            makeTool("Freeze Slap", Vector3.new(0.35, 1.2, 0.35), Color3.fromRGB(180, 220, 255), Enum.Material.Ice)
+        attachPart(
+            handle,
+            "Head",
+            Enum.PartType.Block,
+            Vector3.new(1.6, 1.8, 0.5),
+            Color3.fromRGB(140, 200, 255),
+            Enum.Material.Ice,
+            CFrame.new(0, 1.7, 0)
+        )
+        attachPart(
+            handle,
+            "Crystal",
+            Enum.PartType.Ball,
+            Vector3.new(0.5, 0.9, 0.5),
+            Color3.fromRGB(200, 240, 255),
+            Enum.Material.Neon,
+            CFrame.new(0, 2.4, 0)
+        )
+        tool.ToolTip = "Clique pour geler le joueur le plus proche ❄️"
+        tool.Activated:Connect(function()
+            tryFreezeSlap(player)
+        end)
+        return tool
+    end
+    if itemId == "boombox" then
+        -- Retro boombox: body, two speakers, antenna
+        local tool, handle =
+            makeTool("Boombox", Vector3.new(2.4, 1.3, 0.7), Color3.fromRGB(45, 45, 55), Enum.Material.SmoothPlastic)
+        for _, side in { -0.75, 0.75 } do
+            attachPart(
+                handle,
+                "Speaker",
+                Enum.PartType.Cylinder,
+                Vector3.new(0.15, 0.9, 0.9),
+                Color3.fromRGB(25, 25, 30),
+                Enum.Material.Fabric,
+                CFrame.new(side, 0, -0.38) * CFrame.Angles(0, math.pi / 2, 0)
+            )
+        end
+        attachPart(
+            handle,
+            "Antenna",
+            Enum.PartType.Cylinder,
+            Vector3.new(1, 0.08, 0.08),
+            Color3.fromRGB(180, 180, 190),
+            Enum.Material.Metal,
+            CFrame.new(1, 1.1, 0) * CFrame.Angles(0, 0, math.pi / 2)
+        )
+        tool.ToolTip = "Équipé : choisis un son dans le menu 📻"
+        return tool -- the sound picker UI opens while equipped (client)
     end
     local itemDef = Config.RebirthItemById[itemId]
     if itemDef == nil then
@@ -369,6 +549,21 @@ local function giveTools(player: Player)
             bat.Parent = backpack
         end
     end
+
+    -- Robux game-pass items
+    if MonetizationService.OwnsPass(player, "freeze_slap") and not hasTool(player, "Freeze Slap") then
+        local freezeTool = buildToolFor(player, "freeze_slap")
+        if freezeTool ~= nil then
+            freezeTool.Parent = backpack
+        end
+    end
+    if MonetizationService.OwnsPass(player, "boombox") and not hasTool(player, "Boombox") then
+        local boomboxTool = buildToolFor(player, "boombox")
+        if boomboxTool ~= nil then
+            boomboxTool.Parent = backpack
+        end
+    end
+
     if data == nil then
         return
     end
@@ -411,9 +606,16 @@ function ToolService.Init()
         end)
     end)
 
+    Remotes.PlayBoombox.OnServerEvent:Connect(onPlayBoombox)
+    MonetizationService.OnPassGranted(function(player)
+        giveTools(player)
+    end)
+
     Players.PlayerRemoving:Connect(function(player)
         capeLastUse[player.UserId] = nil
         sniperLastUse[player.UserId] = nil
+        freezeLastUse[player.UserId] = nil
+        boomboxLastUse[player.UserId] = nil
     end)
 end
 

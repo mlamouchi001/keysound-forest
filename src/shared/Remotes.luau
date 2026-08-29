@@ -20,6 +20,10 @@ local RunService = game:GetService("RunService")
 -- DropKey()
 --   Voluntarily put the carried key down on the ground at the caller's
 --   SERVER-side position. Validates: actually carrying, per-player cooldown.
+-- PlayBoombox(trackId: string)
+--   Play a boombox meme sound at the caller, audible by everyone nearby.
+--   Validates: string type, track exists, caller owns the boombox game pass,
+--   per-player cooldown (Config.BOOMBOX.Cooldown).
 -- SniperShot(targetUserId: number)
 --   Long-range hit. Server validates: number type, caller owns the "sniper"
 --   rebirth item, target exists/carries a key, server-side distance
@@ -45,6 +49,7 @@ local EVENT_NAMES = {
     "CloseBarrier",
     "MeleeHit",
     "DropKey",
+    "PlayBoombox",
     "SniperShot",
     "UseCape",
     "BuyRebirthItem",

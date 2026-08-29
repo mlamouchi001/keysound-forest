@@ -422,6 +422,88 @@ Config.MAP = {
 }
 
 --------------------------------------------------------------------------------
+-- Robux shop (Game Passes). gamePassId = 0 means "not created yet on the
+-- Creator Dashboard"; while FreeForTesting is true the items are granted to
+-- everyone so the gameplay can be tested. Flip to false for release (TODO.md).
+--------------------------------------------------------------------------------
+Config.GAMEPASSES = {
+    {
+        id = "freeze_slap",
+        name = "Freeze Slap",
+        description = "Gèle le joueur touché pendant 4 s ❄️",
+        gamePassId = 0,
+        FreeForTesting = true,
+    },
+    {
+        id = "boombox",
+        name = "Boombox",
+        description = "Joue des sons mèmes que tout le monde entend 📻",
+        gamePassId = 0,
+        FreeForTesting = true,
+    },
+} :: { { id: string, name: string, description: string, gamePassId: number, FreeForTesting: boolean } }
+
+Config.GamePassById =
+    {} :: { [string]: { id: string, name: string, description: string, gamePassId: number, FreeForTesting: boolean } }
+for _, pass in Config.GAMEPASSES do
+    Config.GamePassById[pass.id] = pass
+end
+
+Config.FREEZE_SLAP = {
+    Range = 9,
+    Cooldown = 8,
+    Duration = 4, -- seconds the victim stays frozen
+}
+
+-- Boombox meme sounds. assetId = 0 → the built-in fallback plays instead;
+-- upload licensed meme/TikTok-style sounds and paste their ids (TODO.md —
+-- careful with copyright: use Creator Store licensed audio or your own).
+Config.BOOMBOX = {
+    Cooldown = 3,
+    Tracks = {
+        { trackId = "bruh", name = "Bruh", assetId = "rbxassetid://0", fallbackId = SND.Uuhhh, fallbackPitch = 1 },
+        {
+            trackId = "vine_boom",
+            name = "Vine Boom",
+            assetId = "rbxassetid://0",
+            fallbackId = SND.Bass,
+            fallbackPitch = 0.45,
+        },
+        {
+            trackId = "anime_wow",
+            name = "Anime Wow",
+            assetId = "rbxassetid://0",
+            fallbackId = SND.Ping,
+            fallbackPitch = 1.5,
+        },
+        {
+            trackId = "sheesh",
+            name = "Sheesh",
+            assetId = "rbxassetid://0",
+            fallbackId = SND.Slash,
+            fallbackPitch = 1.4,
+        },
+        {
+            trackId = "oh_no",
+            name = "Oh No No No",
+            assetId = "rbxassetid://0",
+            fallbackId = SND.Water,
+            fallbackPitch = 1.8,
+        },
+        { trackId = "sus", name = "Sus", assetId = "rbxassetid://0", fallbackId = SND.Shing, fallbackPitch = 0.7 },
+    },
+} :: {
+    Cooldown: number,
+    Tracks: { { trackId: string, name: string, assetId: string, fallbackId: string, fallbackPitch: number } },
+}
+
+Config.BoomboxTrackById =
+    {} :: { [string]: { trackId: string, name: string, assetId: string, fallbackId: string, fallbackPitch: number } }
+for _, track in Config.BOOMBOX.Tracks do
+    Config.BoomboxTrackById[track.trackId] = track
+end
+
+--------------------------------------------------------------------------------
 -- ASMR ambience playlist (looping background tracks, client-side)
 -- Replace the placeholder ids with uploaded ASMR/lofi tracks (see TODO.md);
 -- placeholder slots are skipped, silence until real ids are pasted.

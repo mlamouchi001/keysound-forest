@@ -20,6 +20,48 @@ local DataService = require(script.Parent.DataService)
 
 local MonetizationService = {}
 
+--------------------------------------------------------------------------------
+-- Game passes (Robux shop): ownership cache + live purchase grants
+--------------------------------------------------------------------------------
+
+-- ownedPasses[userId][passId] = true
+local ownedPasses: { [number]: { [string]: boolean } } = {}
+local passGrantedCallbacks: { (player: Player) -> () } = {}
+
+function MonetizationService.OnPassGranted(callback: (player: Player) -> ())
+    table.insert(passGrantedCallbacks, callback)
+end
+
+-- Authoritative ownership check (cached). FreeForTesting passes are granted
+-- to everyone until real gamePassIds are configured (see TODO.md).
+function MonetizationService.OwnsPass(player: Player, passId: string): boolean
+    local passDef = Config.GamePassById[passId]
+    if passDef == nil then
+        return false
+    end
+    if passDef.FreeForTesting or passDef.gamePassId == 0 then
+        return passDef.FreeForTesting
+    end
+    local owned = ownedPasses[player.UserId]
+    return owned ~= nil and owned[passId] == true
+end
+
+local function fetchPasses(player: Player)
+    local owned: { [string]: boolean } = {}
+    for _, passDef in Config.GAMEPASSES do
+        if passDef.gamePassId ~= 0 then
+            local ok, result = pcall(function()
+                return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passDef.gamePassId)
+            end)
+            owned[passDef.id] = ok and result == true
+        end
+    end
+    ownedPasses[player.UserId] = owned
+    for _, callback in passGrantedCallbacks do
+        task.spawn(callback, player)
+    end
+end
+
 local function findProduct(productId: number): Types.ProductDef?
     for _, productDef in Config.PRODUCTS do
         if productDef.productId == productId and productDef.productId ~= 0 then
@@ -68,6 +110,39 @@ end
 
 function MonetizationService.Init()
     MarketplaceService.ProcessReceipt = processReceipt
+
+    Players.PlayerAdded:Connect(function(player)
+        task.spawn(fetchPasses, player)
+    end)
+    for _, player in Players:GetPlayers() do
+        task.spawn(fetchPasses, player)
+    end
+    Players.PlayerRemoving:Connect(function(player)
+        ownedPasses[player.UserId] = nil
+    end)
+
+    -- Live grant when a pass is bought in-game
+    MarketplaceService.PromptGamePassPurchaseFinished:Connect(
+        function(player: Player, gamePassId: number, purchased: boolean)
+            if not purchased then
+                return
+            end
+            for _, passDef in Config.GAMEPASSES do
+                if passDef.gamePassId == gamePassId then
+                    local owned = ownedPasses[player.UserId] or {}
+                    owned[passDef.id] = true
+                    ownedPasses[player.UserId] = owned
+                    Remotes.Notify:FireClient(
+                        player,
+                        { kind = "Success", message = `Merci ! {passDef.name} débloqué 🎉` }
+                    )
+                    for _, callback in passGrantedCallbacks do
+                        task.spawn(callback, player)
+                    end
+                end
+            end
+        end
+    )
 end
 
 function MonetizationService.Start() end

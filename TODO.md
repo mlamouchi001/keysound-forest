@@ -44,6 +44,19 @@ lofi minimal.
 Les toasts jouent les sons intégrés définis dans `Config.UI_SOUNDS`
 (Success/Error/Theft/Info). Remplaçables par des uploads au même endroit.
 
+## Game Passes Robux (Freeze Slap & Boombox) — ⚠️ à créer
+
+1. Creator Dashboard → ton expérience → **Monetization → Passes** → créer
+   "Freeze Slap" et "Boombox" (prix Robux au choix).
+2. Coller les ids dans `Config.GAMEPASSES` (`gamePassId`) et passer
+   `FreeForTesting = false` sur chaque entrée (sinon tout le monde les a gratuitement !).
+3. **Sons de la Boombox** : `Config.BOOMBOX.Tracks` a 6 emplacements (Bruh,
+   Vine Boom, Anime Wow, Sheesh, Oh No No No, Sus) avec des sons intégrés de
+   substitution. ⚠️ Les vrais sons TikTok sont protégés par le droit d'auteur —
+   utiliser des équivalents **licenciés du Creator Store** (beaucoup de sons
+   mèmes y sont disponibles légalement) ou tes propres enregistrements, puis
+   coller les ids dans `assetId`.
+
 ## Developer Products à créer — ⚠️ SEUL vrai bloquant restant (Creator Dashboard → Monetization)
 
 `Config.PRODUCTS` utilise `PLACEHOLDER_PRODUCT_ID` (`0`). Créer les produits puis
