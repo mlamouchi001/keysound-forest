@@ -16,18 +16,23 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local TheRarestClaim = require(script.Parent.Parent.Lib.TheRarestClaim)
 local DataService = require(script.Parent.DataService)
 
+type ArmJoint = { motor: Motor6D, originalC0: CFrame }
+
 export type CarriedKey = {
     instanceId: string,
     keyId: string,
-    -- keycap welded above the carrier's head ("CarriedKey"); clients raise the
-    -- carrier's arms when they see it (src/client/CarryPose.luau)
+    -- keycap welded above the carrier's head ("CarriedKey")
     part: BasePart?,
+    -- shoulder joints rotated into the arms-up carry pose (restored on release)
+    armJoints: { ArmJoint },
 }
 
 local DISTANCE_TOLERANCE = 1.5 -- lag allowance over prompt/hit ranges
 
 local carried: { [Player]: CarriedKey } = {}
 local meleeLastUse: { [number]: number } = {}
+local dropLastUse: { [number]: number } = {}
+local DROP_COOLDOWN = 1
 local droppedFolder: Folder
 
 local CarryService = {}
@@ -94,6 +99,52 @@ local function buildCarriedPart(keyDef: Types.KeyDef, instanceId: string, root: 
     return part
 end
 
+-- Arms-up carry pose: rotate the shoulder joints' C0 (server-side, replicated
+-- to everyone; animations layer on top so raised arms still wobble alive).
+local function raiseArms(character: Model): { ArmJoint }
+    local joints: { ArmJoint } = {}
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+
+    local specs: { { parent: Instance?, motorName: string, rotation: CFrame } }
+    if humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15 then
+        specs = {
+            {
+                parent = character:FindFirstChild("RightUpperArm"),
+                motorName = "RightShoulder",
+                rotation = CFrame.Angles(math.rad(170), 0, math.rad(-8)),
+            },
+            {
+                parent = character:FindFirstChild("LeftUpperArm"),
+                motorName = "LeftShoulder",
+                rotation = CFrame.Angles(math.rad(170), 0, math.rad(8)),
+            },
+        }
+    else
+        local torso = character:FindFirstChild("Torso")
+        specs = {
+            { parent = torso, motorName = "Right Shoulder", rotation = CFrame.Angles(0, 0, math.rad(170)) },
+            { parent = torso, motorName = "Left Shoulder", rotation = CFrame.Angles(0, 0, math.rad(-170)) },
+        }
+    end
+
+    for _, spec in specs do
+        local motor = if spec.parent then spec.parent:FindFirstChild(spec.motorName) else nil
+        if motor ~= nil and motor:IsA("Motor6D") then
+            table.insert(joints, { motor = motor, originalC0 = motor.C0 })
+            motor.C0 = motor.C0 * spec.rotation
+        end
+    end
+    return joints
+end
+
+local function restoreArms(joints: { ArmJoint })
+    for _, joint in joints do
+        if joint.motor.Parent ~= nil then
+            joint.motor.C0 = joint.originalC0
+        end
+    end
+end
+
 --------------------------------------------------------------------------------
 -- Public API
 --------------------------------------------------------------------------------
@@ -120,14 +171,16 @@ function CarryService.Give(player: Player, keyId: string, existingInstanceId: st
 
     local instanceId = existingInstanceId or HttpService:GenerateGUID(false)
     local part: BasePart? = nil
+    local armJoints: { ArmJoint } = {}
     local root = getRoot(player)
     local character = player.Character
     if root ~= nil and character ~= nil then
         local newPart = buildCarriedPart(keyDef, instanceId, root)
         newPart.Parent = character
         part = newPart
+        armJoints = raiseArms(character)
     end
-    carried[player] = { instanceId = instanceId, keyId = keyId, part = part }
+    carried[player] = { instanceId = instanceId, keyId = keyId, part = part, armJoints = armJoints }
     return true
 end
 
@@ -139,6 +192,7 @@ function CarryService.TakeCarried(player: Player): CarriedKey?
         return nil
     end
     carried[player] = nil
+    restoreArms(entry.armJoints)
     if entry.part ~= nil and (entry.part :: BasePart).Parent ~= nil then
         (entry.part :: BasePart):Destroy()
     end
@@ -300,6 +354,17 @@ function CarryService.Init()
 
     Remotes.MeleeHit.OnServerEvent:Connect(onMeleeHit)
 
+    -- DropKey(): voluntarily put the carried key down (server position)
+    Remotes.DropKey.OnServerEvent:Connect(function(player: Player)
+        local now = os.clock()
+        local last = dropLastUse[player.UserId]
+        if last ~= nil and now - last < DROP_COOLDOWN then
+            return
+        end
+        dropLastUse[player.UserId] = now
+        CarryService.ForceDrop(player)
+    end)
+
     Players.PlayerAdded:Connect(function(player)
         player.CharacterAdded:Connect(function(character)
             task.spawn(watchCharacter, player, character)
@@ -335,6 +400,7 @@ function CarryService.Init()
 
     Players.PlayerRemoving:Connect(function(player)
         meleeLastUse[player.UserId] = nil
+        dropLastUse[player.UserId] = nil
         local entry = carried[player]
         if entry == nil then
             return

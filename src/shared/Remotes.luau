@@ -17,6 +17,9 @@ local RunService = game:GetService("RunService")
 --   Light hit to make a carrier drop their key. No payload: the server picks the
 --   nearest carrying player using SERVER positions. Validates: range
 --   (Config.MELEE.Range), per-player cooldown (Config.MELEE.Cooldown).
+-- DropKey()
+--   Voluntarily put the carried key down on the ground at the caller's
+--   SERVER-side position. Validates: actually carrying, per-player cooldown.
 -- SniperShot(targetUserId: number)
 --   Long-range hit. Server validates: number type, caller owns the "sniper"
 --   rebirth item, target exists/carries a key, server-side distance
@@ -41,6 +44,7 @@ local EVENT_NAMES = {
     "EquipKey",
     "CloseBarrier",
     "MeleeHit",
+    "DropKey",
     "SniperShot",
     "UseCape",
     "BuyRebirthItem",
