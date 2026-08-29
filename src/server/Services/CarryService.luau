@@ -366,6 +366,52 @@ end
 -- Melee hits
 --------------------------------------------------------------------------------
 
+-- Server-side arm swing: 4 keyframed shoulder poses over ~0.35s, replicated
+-- to every client. Same C0 channel as the (working) carry pose, so this is
+-- guaranteed visible. The client layers the smooth bat/wrist/trail on top.
+local function serverSwingArm(character: Model)
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local motor: Motor6D? = nil
+    local axisZ = false
+    if humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15 then
+        local upperArm = character:FindFirstChild("RightUpperArm")
+        local found = if upperArm then upperArm:FindFirstChild("RightShoulder") else nil
+        if found ~= nil and found:IsA("Motor6D") then
+            motor = found
+        end
+    else
+        local torso = character:FindFirstChild("Torso")
+        local found = if torso then torso:FindFirstChild("Right Shoulder") else nil
+        if found ~= nil and found:IsA("Motor6D") then
+            motor = found
+            axisZ = true
+        end
+    end
+    if motor == nil then
+        return
+    end
+    local shoulder = motor :: Motor6D
+    local original = shoulder.C0
+
+    local function pose(angle: number)
+        if shoulder.Parent ~= nil then
+            shoulder.C0 = if axisZ then original * CFrame.Angles(0, 0, angle) else original * CFrame.Angles(angle, 0, 0)
+        end
+    end
+
+    task.spawn(function()
+        pose(math.rad(160)) -- windup: arm whipped up
+        task.wait(0.12)
+        pose(math.rad(40)) -- strike
+        task.wait(0.1)
+        pose(math.rad(-40)) -- follow-through past the rest pose
+        task.wait(0.12)
+        if shoulder.Parent ~= nil then
+            shoulder.C0 = original
+        end
+    end)
+end
+
 -- The server picks the nearest carrying player within Config.MELEE.Range of
 -- the attacker's SERVER position. Per-player cooldown. Reached from the bat
 -- Tool (ToolService) and the MeleeHit remote (F key).
@@ -382,10 +428,16 @@ function CarryService.TryMelee(attacker: Player)
         return
     end
 
-    -- Replicated swing marker: every client plays the arm animation + whoosh
+    -- Replicated swing: the server keyframes the ARM (guaranteed visible),
+    -- and the KsSwing marker lets every client layer bat spin/wrist/trail
     -- (src/client/Melee.luau). Fired only on cooldown-valid swings.
     local character = attacker.Character
     if character ~= nil then
+        -- Skip the arm keyframes while carrying: the carry pose owns the
+        -- shoulders' C0 (capturing mid-swing would corrupt the raised pose)
+        if carried[attacker] == nil then
+            serverSwingArm(character)
+        end
         local swingCount = character:GetAttribute("KsSwing")
         character:SetAttribute("KsSwing", (if typeof(swingCount) == "number" then swingCount else 0) + 1)
     end

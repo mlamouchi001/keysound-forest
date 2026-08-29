@@ -23,7 +23,6 @@ local WINDUP_ANGLE = math.rad(170)
 local FOLLOW_THROUGH = math.rad(230) -- slams down past the rest pose
 local WRIST_RATIO = 0.45 -- the wrist whips along, amplifying the arc
 local GRIP_RATIO = 0.35 -- the bat itself rocks in the hand
-local TORSO_RATIO = -0.18 -- body English: the torso counter-twists
 
 local Melee = {}
 
@@ -54,13 +53,10 @@ local function collectJoints(character: Model): { SwingJoint }
         end
     end
 
+    -- The SHOULDER is keyframed by the server (guaranteed-visible channel,
+    -- like the carry pose) — the client only layers the wrist whip on top.
     if isR15 then
-        add(character:FindFirstChild("RightUpperArm"), "RightShoulder", 1, "X")
         add(character:FindFirstChild("RightHand"), "RightWrist", WRIST_RATIO, "X")
-        add(character:FindFirstChild("LowerTorso"), "Root", TORSO_RATIO, "Y")
-    else
-        add(character:FindFirstChild("Torso"), "Right Shoulder", 1, "Z")
-        add(character:FindFirstChild("HumanoidRootPart"), "RootJoint", TORSO_RATIO, "Y")
     end
     return joints
 end
