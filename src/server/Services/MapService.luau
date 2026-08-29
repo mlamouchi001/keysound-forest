@@ -161,37 +161,18 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
     top.Parent = gui
     gui.Parent = cap
 
-    -- Whole caps get a REAL convex dome on top (half-buried squashed ball):
-    -- the keycap reads rounded in 3D, not just painted round. The letter sits
-    -- on the dome; the press tween (client) moves the dome with the cap.
-    if withLetter then
-        local dome = makePart({
-            Name = "FloorDome",
-            Shape = Enum.PartType.Ball,
-            Size = Vector3.new(sizeX, 1.6, sizeZ),
-            CFrame = CFrame.new(cap.Position.X, floorConfig.CapTopY - 0.45, cap.Position.Z),
-            Color = shade,
-            Material = Enum.Material.SmoothPlastic,
-            CanCollide = false,
-            CastShadow = false,
-        }, cap)
-
-        if rng:NextNumber() <= floorConfig.LetterChance then
-            local domeGui = Instance.new("SurfaceGui")
-            domeGui.Face = Enum.NormalId.Top
-            domeGui.CanvasSize = Vector2.new(100, 100)
-            local letter = Instance.new("TextLabel")
-            letter.Size = UDim2.fromScale(0.6, 0.6)
-            letter.Position = UDim2.fromScale(0.2, 0.2)
-            letter.BackgroundTransparency = 1
-            letter.Font = Enum.Font.GothamBold
-            letter.TextScaled = true
-            letter.TextTransparency = 0.15
-            letter.TextColor3 = Color3.fromRGB(72, 72, 82)
-            letter.Text = string.char(rng:NextInteger(65, 90))
-            letter.Parent = domeGui
-            domeGui.Parent = dome
-        end
+    -- Random cosmetic letter (whole caps only; cut pieces stay blank)
+    if withLetter and rng:NextNumber() <= floorConfig.LetterChance then
+        local letter = Instance.new("TextLabel")
+        letter.Size = UDim2.fromScale(0.6, 0.6)
+        letter.Position = UDim2.fromScale(0.2, 0.2)
+        letter.BackgroundTransparency = 1
+        letter.Font = Enum.Font.GothamBold
+        letter.TextScaled = true
+        letter.TextTransparency = 0.15
+        letter.TextColor3 = Color3.fromRGB(72, 72, 82)
+        letter.Text = string.char(rng:NextInteger(65, 90))
+        letter.Parent = top
     end
 end
 
