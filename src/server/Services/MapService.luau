@@ -381,8 +381,9 @@ function MapService.Init()
     spawnLocation.Size = Vector3.new(12, 1, 12)
     spawnLocation.Position = Vector3.new(0, Config.MAP.KEYFLOOR.CapTopY + 0.5, 0)
     spawnLocation.Anchored = true
-    spawnLocation.Color = Color3.fromRGB(150, 170, 120)
-    spawnLocation.Material = Enum.Material.Grass
+    -- Invisible: players appear here then land on the keyboard tiles below
+    spawnLocation.Transparency = 1
+    spawnLocation.CanCollide = false
     spawnLocation.Duration = 0 -- no spawn forcefield
     spawnLocation.Parent = forest
 
