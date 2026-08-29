@@ -223,6 +223,21 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     -- deposit hitbox. Walking into it with a carried key banks the key
     -- automatically — no button.
     local zoneCenter = CFrame.new(0, 0, -halfZ - WALL_THICKNESS - CLAIM_ZONE_SIZE / 2 - 2)
+
+    -- Solid deck for the claim zone, flush with the keycap surface: the
+    -- keyboard is cut out here, and without a deck the dark slab showed
+    -- through as an ugly gray pit
+    local floorCfg = Config.MAP.KEYFLOOR
+    local padHeight = floorCfg.CapTopY - floorCfg.SlabTopY
+    local claimPad = Instance.new("Part")
+    claimPad.Name = "ClaimPad"
+    claimPad.Size = Vector3.new(CLAIM_ZONE_SIZE + 1, padHeight, CLAIM_ZONE_SIZE + 1)
+    claimPad.Color = Color3.fromRGB(120, 100, 80)
+    claimPad.Material = Enum.Material.WoodPlanks
+    claimPad.Anchored = true
+    claimPad.CFrame = cframe * zoneCenter * CFrame.new(0, floorCfg.SlabTopY + padHeight / 2 - cframe.Position.Y, 0)
+    claimPad.Parent = model
+
     local claimOutline: { Part } = {}
     local borderSpecs = {
         { size = Vector3.new(CLAIM_ZONE_SIZE + 0.8, 0.3, 0.8), offset = Vector3.new(0, 0, -CLAIM_ZONE_SIZE / 2) },
