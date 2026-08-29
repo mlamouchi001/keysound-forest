@@ -382,6 +382,14 @@ function CarryService.TryMelee(attacker: Player)
         return
     end
 
+    -- Replicated swing marker: every client plays the arm animation + whoosh
+    -- (src/client/Melee.luau). Fired only on cooldown-valid swings.
+    local character = attacker.Character
+    if character ~= nil then
+        local swingCount = character:GetAttribute("KsSwing")
+        character:SetAttribute("KsSwing", (if typeof(swingCount) == "number" then swingCount else 0) + 1)
+    end
+
     local bestVictim: Player? = nil
     local bestDistance = Config.MELEE.Range
     for victim, _ in carried do
