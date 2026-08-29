@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
+local BaseService = require(script.Parent.BaseService)
 local DataService = require(script.Parent.DataService)
 
 local RebirthService = {}
@@ -15,8 +16,8 @@ local function notify(player: Player, kind: string, message: string)
     Remotes.Notify:FireClient(player, { kind = kind, message = message })
 end
 
--- DoRebirth(): no payload. Coins are the only thing spent and reset; keys and
--- rebirth items are kept (see DECISIONS.md).
+-- DoRebirth(): no payload. The prestige reset: coins AND the whole key
+-- collection are wiped; rebirth items and permanent bonuses are kept.
 local function onDoRebirth(player: Player)
     local data = DataService.GetData(player)
     if data == nil then
@@ -29,7 +30,10 @@ local function onDoRebirth(player: Player)
     end
 
     data.Coins = Config.ECONOMY.StartingCoins
+    data.Keys = {}
+    data.EquippedInstanceId = nil
     data.Rebirths += 1
+    BaseService.SyncDisplays(player) -- clear the pedestals
     DataService.Replicate(player)
     notify(
         player,

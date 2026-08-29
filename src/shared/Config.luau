@@ -190,8 +190,8 @@ Config.ECONOMY = {
     -- Each key stored in a base generates: IncomePerSecBase * rarity.valueMultiplier * (1 + Rebirths * RebirthIncomeBonus)
     IncomePerSecBase = 1,
     IncomeTickSeconds = 5,
-    RebirthCostBase = 2500,
-    RebirthCostGrowth = 2.5,
+    RebirthCostBase = 500, -- flat price for every rebirth
+    RebirthCostGrowth = 1,
     RebirthIncomeBonus = 0.5,
     -- Server luck: Rare+ spawn weights scale with the highest rebirth count
     -- among online players (+20% per rebirth)

@@ -103,7 +103,7 @@ function RebirthUI.Start()
     local costLine = makeLine(panel, 2, 30)
     local warningLine = makeLine(panel, 3, 30)
     warningLine.TextColor3 = Color3.fromRGB(255, 170, 120)
-    warningLine.Text = "⚠️ Tes coins repartent à zéro. Tes touches sont conservées."
+    warningLine.Text = "⚠️ Tes coins ET toutes tes touches sont effacés !"
 
     local unlocksTitle = makeLine(panel, 4, 26)
     unlocksTitle.Font = Enum.Font.GothamBold
