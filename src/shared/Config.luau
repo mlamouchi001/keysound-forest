@@ -396,6 +396,11 @@ Config.MAP = {
     TreeMaxHeight = 40,
     TreeSpacing = 16, -- minimum distance between two trunks
     RockCount = 50,
+    -- Undergrowth clutter (forest-floor realism)
+    BushCount = 80,
+    LogCount = 22,
+    StumpCount = 14,
+    MushroomCount = 36,
     InnerRadius = 20, -- spawn clearing
     OuterRadius = 300,
     BaseClearance = 45, -- no decor closer than this to a base center

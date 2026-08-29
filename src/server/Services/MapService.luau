@@ -34,6 +34,15 @@ local BIRCH_LEAF_COLORS = {
     Color3.fromRGB(132, 172, 84),
 }
 local ROCK_COLOR = Color3.fromRGB(130, 130, 132)
+local MOSS_COLOR = Color3.fromRGB(96, 128, 70)
+local CUT_WOOD_COLOR = Color3.fromRGB(198, 168, 120)
+local BARK_BAND_COLOR = Color3.fromRGB(58, 54, 48)
+local MUSHROOM_CAP_COLORS = {
+    Color3.fromRGB(188, 62, 54), -- fly-agaric red
+    Color3.fromRGB(168, 124, 84), -- cep brown
+    Color3.fromRGB(222, 206, 178), -- pale button
+}
+local MUSHROOM_STEM_COLOR = Color3.fromRGB(232, 224, 208)
 -- Colorful mechanical-keyboard look: pastel multicolor caps, dark letters
 local KEYCAP_SHADES = {
     Color3.fromRGB(255, 182, 193), -- pink
@@ -283,7 +292,8 @@ local function makeLimb(name: string, from: Vector3, to: Vector3, width: number,
 end
 
 -- Tapered trunk in 3 segments with an accumulating natural lean, plus a flare
--- of surface roots. Returns the top position (canopies follow the lean).
+-- of surface roots. `bands` adds the birch's dark bark rings. Returns the top
+-- position (canopies follow the lean).
 local function buildTrunk(
     rng: Random,
     position: Vector3,
@@ -291,7 +301,8 @@ local function buildTrunk(
     width: number,
     color: Color3,
     darkColor: Color3,
-    parent: Instance
+    parent: Instance,
+    bands: boolean?
 ): Vector3
     local leanX = rng:NextNumber(-0.09, 0.09)
     local leanZ = rng:NextNumber(-0.09, 0.09)
@@ -310,6 +321,13 @@ local function buildTrunk(
             if segment == 1 then darkColor else jitterColor(rng, color),
             parent
         )
+        if bands == true then
+            -- Thin dark rings hugging the segment: birch bark scars
+            for _ = 1, rng:NextInteger(1, 2) do
+                local at = bottom:Lerp(top, rng:NextNumber(0.2, 0.8))
+                makeLimb("Bark", at - up * 0.22, at + up * 0.22, segmentWidth * 1.06, BARK_BAND_COLOR, parent)
+            end
+        end
         bottom = top
     end
 
@@ -343,8 +361,12 @@ local function makeLeafBlob(rng: Random, center: Vector3, size: number, color: C
     }, parent)
 end
 
-local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance)
+local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance, giant: boolean?)
     local height = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight)
+    if giant == true then
+        -- Rare ancient tree: towers over the forest, landmark material
+        height = Config.MAP.TreeMaxHeight * rng:NextNumber(1.45, 1.7)
+    end
     local trunkWidth = height * rng:NextNumber(0.08, 0.11)
     local crownBase = buildTrunk(rng, position, height * 0.85, trunkWidth, TRUNK_COLOR, TRUNK_COLOR_DARK, parent)
 
@@ -360,9 +382,17 @@ local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance)
         baseColor:Lerp(Color3.new(0, 0, 0), 0.18),
         parent
     )
+    -- Drooping shade skirt closing the canopy's underside
+    makeLeafBlob(
+        rng,
+        crownBase + Vector3.new(0, canopySize * 0.02, 0),
+        canopySize * 0.8,
+        baseColor:Lerp(Color3.new(0, 0, 0), 0.3),
+        parent
+    )
 
     -- Branches fork from just below the crown; each carries a lighter tuft
-    local branchCount = rng:NextInteger(3, 4)
+    local branchCount = if giant == true then rng:NextInteger(4, 5) else rng:NextInteger(3, 4)
     local branchPhase = rng:NextNumber(0, 2 * math.pi)
     for branch = 1, branchCount do
         local angle = branchPhase + (branch / branchCount) * 2 * math.pi + rng:NextNumber(-0.4, 0.4)
@@ -430,7 +460,7 @@ end
 local function buildBirch(rng: Random, position: Vector3, parent: Instance)
     local height = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight) * 0.85
     local trunkWidth = height * rng:NextNumber(0.05, 0.065)
-    local crownBase = buildTrunk(rng, position, height, trunkWidth, BIRCH_TRUNK, BIRCH_TRUNK_DARK, parent)
+    local crownBase = buildTrunk(rng, position, height, trunkWidth, BIRCH_TRUNK, BIRCH_TRUNK_DARK, parent, true)
 
     local baseColor = BIRCH_LEAF_COLORS[rng:NextInteger(1, #BIRCH_LEAF_COLORS)]
     local canopySize = height * rng:NextNumber(0.42, 0.55)
@@ -449,15 +479,133 @@ local function buildBirch(rng: Random, position: Vector3, parent: Instance)
 end
 
 local function buildRock(rng: Random, position: Vector3, parent: Instance)
-    local size = rng:NextNumber(1.5, 4.5)
+    -- Boulder cluster: one main rock plus 0-2 satellites, mossy top
+    local size = rng:NextNumber(1.8, 4.5)
+    for index = 1, rng:NextInteger(1, 3) do
+        local pieceSize = if index == 1 then size else size * rng:NextNumber(0.35, 0.6)
+        local offset = if index == 1
+            then Vector3.zero
+            else Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)).Unit * (size * 0.8 + pieceSize * 0.4)
+        makePart({
+            Name = "Rock",
+            Size = Vector3.new(pieceSize * rng:NextNumber(0.8, 1.4), pieceSize, pieceSize * rng:NextNumber(0.8, 1.4)),
+            CFrame = CFrame.new(position + offset + Vector3.new(0, pieceSize / 3, 0))
+                * CFrame.Angles(rng:NextNumber(0, 0.4), rng:NextNumber(0, math.pi), rng:NextNumber(0, 0.4)),
+            Color = jitterColor(rng, ROCK_COLOR),
+            Material = Enum.Material.Slate,
+        }, parent)
+    end
+    if rng:NextNumber() < 0.6 then
+        makePart({
+            Name = "Moss",
+            Shape = Enum.PartType.Ball,
+            Size = Vector3.new(size * 0.9, size * 0.35, size * 0.9),
+            CFrame = CFrame.new(position + Vector3.new(0, size * 0.75, 0)),
+            Color = jitterColor(rng, MOSS_COLOR),
+            Material = Enum.Material.Grass,
+            CanCollide = false,
+        }, parent)
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Undergrowth: bushes, fallen mossy logs, cut stumps, mushroom clusters —
+-- the small clutter that makes the forest floor feel lived-in
+--------------------------------------------------------------------------------
+
+local function buildBush(rng: Random, position: Vector3, parent: Instance)
+    local size = rng:NextNumber(2.4, 4.2)
+    local baseColor = BROADLEAF_COLORS[rng:NextInteger(1, #BROADLEAF_COLORS)]
+    for index = 1, rng:NextInteger(2, 3) do
+        local blobSize = size * (if index == 1 then 1 else rng:NextNumber(0.55, 0.8))
+        local offset = if index == 1
+            then Vector3.zero
+            else Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)).Unit * size * 0.45
+        makeLeafBlob(
+            rng,
+            position + offset + Vector3.new(0, blobSize * 0.28, 0),
+            blobSize,
+            jitterColor(rng, baseColor),
+            parent
+        )
+    end
+end
+
+local function buildLog(rng: Random, position: Vector3, parent: Instance)
+    local length = rng:NextNumber(6, 11)
+    local width = rng:NextNumber(1.3, 1.9)
+    local yaw = rng:NextNumber(0, 2 * math.pi)
+    local axis = Vector3.new(math.cos(yaw), rng:NextNumber(-0.04, 0.04), math.sin(yaw)).Unit
+    local center = position + Vector3.new(0, width * 0.34, 0) -- slightly sunk into the ground
+    makeLimb("Log", center - axis * length / 2, center + axis * length / 2, width, TRUNK_COLOR_DARK, parent)
+    -- Moss saddle on top, weathered look
     makePart({
-        Name = "Rock",
-        Size = Vector3.new(size * rng:NextNumber(0.8, 1.4), size, size * rng:NextNumber(0.8, 1.4)),
-        CFrame = CFrame.new(position + Vector3.new(0, size / 3, 0))
-            * CFrame.Angles(rng:NextNumber(0, 0.4), rng:NextNumber(0, math.pi), rng:NextNumber(0, 0.4)),
-        Color = ROCK_COLOR,
-        Material = Enum.Material.Slate,
+        Name = "Moss",
+        Shape = Enum.PartType.Ball,
+        Size = Vector3.new(length * rng:NextNumber(0.4, 0.6), width * 0.4, width * 1.05),
+        CFrame = CFrame.new(
+            center + Vector3.new(0, width * 0.42, 0) + axis * rng:NextNumber(-length / 5, length / 5),
+            center + Vector3.new(0, width * 0.42, 0) + axis
+        ) * CFrame.Angles(0, math.pi / 2, 0),
+        Color = jitterColor(rng, MOSS_COLOR),
+        Material = Enum.Material.Grass,
+        CanCollide = false,
     }, parent)
+    -- A snapped-off branch stub
+    local stubDir = Vector3.new(-axis.Z, rng:NextNumber(0.6, 1.2), axis.X).Unit
+    local stubBase = center + axis * rng:NextNumber(-length / 4, length / 4)
+    makeLimb(
+        "Stub",
+        stubBase,
+        stubBase + stubDir * width * rng:NextNumber(1.2, 1.8),
+        width * 0.35,
+        TRUNK_COLOR_DARK,
+        parent
+    )
+end
+
+local function buildStump(rng: Random, position: Vector3, parent: Instance)
+    local width = rng:NextNumber(2.2, 3.2)
+    local stumpHeight = rng:NextNumber(1.4, 2.4)
+    makeLimb("Stump", position, position + Vector3.new(0, stumpHeight, 0), width, TRUNK_COLOR_DARK, parent)
+    -- Pale sawn top face
+    makeLimb(
+        "StumpTop",
+        position + Vector3.new(0, stumpHeight, 0),
+        position + Vector3.new(0, stumpHeight + 0.15, 0),
+        width * 0.88,
+        CUT_WOOD_COLOR,
+        parent
+    )
+    -- One exposed root
+    local angle = rng:NextNumber(0, 2 * math.pi)
+    local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+    makeLimb(
+        "Root",
+        position + Vector3.new(0, width * 0.3, 0),
+        position + out * width * rng:NextNumber(0.9, 1.3) - Vector3.new(0, width * 0.15, 0),
+        width * 0.4,
+        TRUNK_COLOR_DARK,
+        parent
+    )
+end
+
+local function buildMushrooms(rng: Random, position: Vector3, parent: Instance)
+    local capColor = MUSHROOM_CAP_COLORS[rng:NextInteger(1, #MUSHROOM_CAP_COLORS)]
+    for _ = 1, rng:NextInteger(1, 3) do
+        local scale = rng:NextNumber(0.7, 1.3)
+        local at = position + Vector3.new(rng:NextNumber(-1.6, 1.6), 0, rng:NextNumber(-1.6, 1.6))
+        makeLimb("MushroomStem", at, at + Vector3.new(0, 0.9 * scale, 0), 0.4 * scale, MUSHROOM_STEM_COLOR, parent)
+        makePart({
+            Name = "MushroomCap",
+            Shape = Enum.PartType.Ball,
+            Size = Vector3.new(1.3 * scale, 0.7 * scale, 1.3 * scale),
+            CFrame = CFrame.new(at + Vector3.new(0, 1 * scale, 0)),
+            Color = jitterColor(rng, capColor),
+            Material = Enum.Material.SmoothPlastic,
+            CanCollide = false,
+        }, parent)
+    end
 end
 
 --------------------------------------------------------------------------------
@@ -485,7 +633,8 @@ function MapService.Init()
             elseif species < 0.5 then
                 buildBirch(rng, spot, forest)
             else
-                buildBroadleaf(rng, spot, forest)
+                -- ~8% of broadleaves are ancient giants: forest landmarks
+                buildBroadleaf(rng, spot, forest, rng:NextNumber() < 0.08)
             end
         end
     end
@@ -493,6 +642,24 @@ function MapService.Init()
         local spot = pickSpot(rng, nil)
         if spot ~= nil then
             buildRock(rng, spot, forest)
+        end
+    end
+
+    -- Undergrowth sits ON the keycap surface (trees are sunk into it, but a
+    -- mushroom planted at slab height would vanish inside a cap)
+    local groundY = Config.MAP.KEYFLOOR.CapTopY
+    local undergrowth: { { count: number, build: (Random, Vector3, Instance) -> () } } = {
+        { count = Config.MAP.BushCount, build = buildBush },
+        { count = Config.MAP.LogCount, build = buildLog },
+        { count = Config.MAP.StumpCount, build = buildStump },
+        { count = Config.MAP.MushroomCount, build = buildMushrooms },
+    }
+    for _, kind in undergrowth do
+        for _ = 1, kind.count do
+            local spot = pickSpot(rng, nil)
+            if spot ~= nil then
+                kind.build(rng, Vector3.new(spot.X, groundY, spot.Z), forest)
+            end
         end
     end
 
