@@ -43,7 +43,7 @@ Config.RARITIES = {
     {
         name = "Common" :: RarityName,
         order = 1,
-        dropWeight = 55,
+        dropWeight = 60,
         color = Color3.fromRGB(190, 190, 190),
         basePrice = 25,
         valueMultiplier = 1,
@@ -51,7 +51,7 @@ Config.RARITIES = {
     {
         name = "Uncommon" :: RarityName,
         order = 2,
-        dropWeight = 25,
+        dropWeight = 26,
         color = Color3.fromRGB(96, 200, 96),
         basePrice = 75,
         valueMultiplier = 2,
@@ -59,7 +59,7 @@ Config.RARITIES = {
     {
         name = "Rare" :: RarityName,
         order = 3,
-        dropWeight = 12,
+        dropWeight = 9,
         color = Color3.fromRGB(70, 130, 240),
         basePrice = 250,
         valueMultiplier = 5,
@@ -67,7 +67,7 @@ Config.RARITIES = {
     {
         name = "Epic" :: RarityName,
         order = 4,
-        dropWeight = 5,
+        dropWeight = 3.5,
         color = Color3.fromRGB(170, 80, 230),
         basePrice = 800,
         valueMultiplier = 12,
@@ -75,7 +75,7 @@ Config.RARITIES = {
     {
         name = "Mythic" :: RarityName,
         order = 5,
-        dropWeight = 2,
+        dropWeight = 1.2,
         color = Color3.fromRGB(240, 80, 80),
         basePrice = 2500,
         valueMultiplier = 30,
@@ -83,7 +83,7 @@ Config.RARITIES = {
     {
         name = "Legendary" :: RarityName,
         order = 6,
-        dropWeight = 0.8,
+        dropWeight = 0.35,
         color = Color3.fromRGB(255, 200, 40),
         basePrice = 8000,
         valueMultiplier = 80,
@@ -91,7 +91,7 @@ Config.RARITIES = {
     {
         name = "Secret" :: RarityName,
         order = 7,
-        dropWeight = 0.2,
+        dropWeight = 0.08,
         color = Color3.fromRGB(30, 30, 30),
         basePrice = 25000,
         valueMultiplier = 250,
@@ -99,7 +99,7 @@ Config.RARITIES = {
     {
         name = "TheRarest" :: RarityName,
         order = 8,
-        dropWeight = 0.01,
+        dropWeight = 0.004,
         color = Color3.fromRGB(255, 105, 220),
         basePrice = 100000,
         valueMultiplier = 1000,
@@ -351,8 +351,8 @@ Config.CAULDRON = {
 -- Key spawning in the forest
 --------------------------------------------------------------------------------
 Config.SPAWN = {
-    IntervalSeconds = 8,
-    MaxKeysInWorld = 12,
+    IntervalSeconds = 4, -- twice as fast
+    MaxKeysInWorld = 24,
     -- used only when Workspace/KeySpawns does not provide spawn points
     ProceduralRadius = 230, -- stay on the keyboard floor
     ProceduralPointCount = 50,
