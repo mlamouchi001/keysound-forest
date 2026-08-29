@@ -29,31 +29,37 @@ local function pressTile(tile: BasePart)
     end
     tile:SetAttribute("KsPressing", true)
 
-    local originalY = tile:GetAttribute("KsOriginalY")
-    if typeof(originalY) ~= "number" then
-        originalY = tile.Position.Y
-        tile:SetAttribute("KsOriginalY", originalY)
+    -- The cap and its convex dome (child "FloorDome") sink together
+    local parts: { BasePart } = { tile }
+    local dome = tile:FindFirstChild("FloorDome")
+    if dome ~= nil and dome:IsA("BasePart") then
+        table.insert(parts, dome)
     end
-    local basePosition = Vector3.new(tile.Position.X, originalY :: number, tile.Position.Z)
-    local pressedPosition = basePosition - Vector3.new(0, Config.MAP.KEYFLOOR.PressDepth, 0)
 
-    local down = TweenService:Create(
-        tile,
-        TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-        { Position = pressedPosition }
-    )
-    down.Completed:Once(function()
-        local up = TweenService:Create(
-            tile,
-            TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds * 2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-            { Position = basePosition }
-        )
-        up.Completed:Once(function()
-            tile:SetAttribute("KsPressing", nil)
+    local downInfo = TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local upInfo = TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds * 2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+    for index, part in parts do
+        local originalY = part:GetAttribute("KsOriginalY")
+        if typeof(originalY) ~= "number" then
+            originalY = part.Position.Y
+            part:SetAttribute("KsOriginalY", originalY)
+        end
+        local basePosition = Vector3.new(part.Position.X, originalY :: number, part.Position.Z)
+        local pressedPosition = basePosition - Vector3.new(0, Config.MAP.KEYFLOOR.PressDepth, 0)
+
+        local down = TweenService:Create(part, downInfo, { Position = pressedPosition })
+        local up = TweenService:Create(part, upInfo, { Position = basePosition })
+        down.Completed:Once(function()
+            if index == 1 then
+                up.Completed:Once(function()
+                    tile:SetAttribute("KsPressing", nil)
+                end)
+            end
+            up:Play()
         end)
-        up:Play()
-    end)
-    down:Play()
+        down:Play()
+    end
 end
 
 local function watchCharacter(character: Model)
@@ -80,6 +86,9 @@ local function watchCharacter(character: Model)
     local rayParams = RaycastParams.new()
     rayParams.FilterType = Enum.RaycastFilterType.Exclude
     rayParams.FilterDescendantsInstances = { character }
+    -- Skip decorative non-collide parts (the caps' convex FloorDome, foliage):
+    -- the ray must land on the walkable FloorCap itself
+    rayParams.RespectCanCollide = true
 
     local lastTile: BasePart? = nil
 
