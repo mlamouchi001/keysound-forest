@@ -58,6 +58,18 @@ function DataService.GetIncomeMultiplier(data: ProfileData): number
     return 1 + data.Rebirths * Config.ECONOMY.RebirthIncomeBonus
 end
 
+-- Highest rebirth among online players: drives the server-wide spawn luck
+function DataService.GetMaxRebirths(): number
+    local best = 0
+    for _, profile in profiles do
+        local data = profile.Data :: ProfileData
+        if data.Rebirths > best then
+            best = data.Rebirths
+        end
+    end
+    return best
+end
+
 --------------------------------------------------------------------------------
 -- Access
 --------------------------------------------------------------------------------

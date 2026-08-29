@@ -67,17 +67,27 @@ end
 -- Rarity roll
 --------------------------------------------------------------------------------
 
+-- Rebirth luck: Rare and above get heavier the more the server's best player
+-- has rebirthed (the luck applies to world spawns, so everyone benefits)
+local function effectiveWeight(rarity: Types.RarityDef): number
+    if rarity.order >= 3 then
+        return rarity.dropWeight * (1 + DataService.GetMaxRebirths() * Config.ECONOMY.LuckPerRebirth)
+    end
+    return rarity.dropWeight
+end
+
 local function totalDropWeight(): number
     local total = 0
     for _, rarity in Config.RARITIES do
-        total += rarity.dropWeight
+        total += effectiveWeight(rarity)
     end
     return total
 end
 
--- Spawn chance of a rarity as a display percentage (e.g. 57.9, 0.21)
+-- Spawn chance of a rarity as a display percentage (e.g. 57.9, 0.21),
+-- luck-adjusted so labels reflect the live odds
 local function rarityPercent(rarityName: Types.RarityName): string
-    local percent = Config.RarityByName[rarityName].dropWeight / totalDropWeight() * 100
+    local percent = effectiveWeight(Config.RarityByName[rarityName]) / totalDropWeight() * 100
     if percent >= 1 then
         return string.format("%.1f%%", percent)
     end
@@ -89,7 +99,7 @@ local function rollRarity(): Types.RarityName
     local roll = rng:NextNumber(0, total)
     local cursor = 0
     for _, rarity in Config.RARITIES do
-        cursor += rarity.dropWeight
+        cursor += effectiveWeight(rarity)
         if roll <= cursor then
             return rarity.name
         end

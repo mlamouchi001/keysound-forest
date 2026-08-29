@@ -91,45 +91,6 @@ local function rebuild(list: ScrollingFrame, snapshot: Types.ProfileSnapshot)
         owned[itemId] = true
     end
 
-    -- Rebirth row first: reset coins, unlock the next tier of items/recipes
-    local rebirthRow = Instance.new("Frame")
-    rebirthRow.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
-    rebirthRow.BackgroundColor3 = Color3.fromRGB(60, 45, 75)
-    rebirthRow.LayoutOrder = 0
-    local rebirthCorner = Instance.new("UICorner")
-    rebirthCorner.CornerRadius = UDim.new(0, 8)
-    rebirthCorner.Parent = rebirthRow
-
-    local rebirthText = Instance.new("TextLabel")
-    rebirthText.Size = UDim2.new(1, -110, 1, 0)
-    rebirthText.Position = UDim2.fromOffset(10, 0)
-    rebirthText.BackgroundTransparency = 1
-    rebirthText.TextXAlignment = Enum.TextXAlignment.Left
-    rebirthText.TextScaled = true
-    rebirthText.Font = Enum.Font.GothamBold
-    rebirthText.TextColor3 = Color3.fromRGB(235, 235, 235)
-    rebirthText.Text = `♻ Renaissance {snapshot.Rebirths + 1}\n💰 {snapshot.RebirthCost}`
-    rebirthText.Parent = rebirthRow
-
-    local rebirthGo = Instance.new("TextButton")
-    rebirthGo.Size = UDim2.fromOffset(84, ROW_HEIGHT - 12)
-    rebirthGo.Position = UDim2.new(1, -92, 0, 6)
-    rebirthGo.TextScaled = true
-    rebirthGo.Font = Enum.Font.GothamBold
-    rebirthGo.TextColor3 = Color3.fromRGB(255, 255, 255)
-    rebirthGo.Text = "Go"
-    rebirthGo.BackgroundColor3 = if snapshot.Coins >= snapshot.RebirthCost
-        then Color3.fromRGB(80, 180, 100)
-        else Color3.fromRGB(70, 70, 80)
-    local rebirthGoCorner = Instance.new("UICorner")
-    rebirthGoCorner.CornerRadius = UDim.new(0, 8)
-    rebirthGoCorner.Parent = rebirthGo
-    rebirthGo.Activated:Connect(function()
-        Remotes.DoRebirth:FireServer()
-    end)
-    rebirthGo.Parent = rebirthRow
-    rebirthRow.Parent = list
-
     for order, itemDef in Config.REBIRTH_ITEMS do
         local isOwned = owned[itemDef.id] == true
         local isLocked = snapshot.Rebirths < itemDef.requiredRebirth

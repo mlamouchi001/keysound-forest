@@ -193,6 +193,9 @@ Config.ECONOMY = {
     RebirthCostBase = 2500,
     RebirthCostGrowth = 2.5,
     RebirthIncomeBonus = 0.5,
+    -- Server luck: Rare+ spawn weights scale with the highest rebirth count
+    -- among online players (+20% per rebirth)
+    LuckPerRebirth = 0.2,
 }
 
 --------------------------------------------------------------------------------

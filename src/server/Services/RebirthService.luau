@@ -36,6 +36,11 @@ local function onDoRebirth(player: Player)
         "Success",
         `Rebirth {data.Rebirths}! Income x{DataService.GetIncomeMultiplier(data)} — new recipes and shop items unlocked.`
     )
+    -- Server-wide celebration: everyone benefits from the improved spawn luck
+    Remotes.Notify:FireAllClients({
+        kind = "Info",
+        message = `🌟 {player.DisplayName} a atteint la Renaissance {data.Rebirths} — la chance du serveur augmente !`,
+    })
 end
 
 function RebirthService.Init()
