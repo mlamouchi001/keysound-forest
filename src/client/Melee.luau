@@ -8,6 +8,7 @@
 -- Your own swing plays instantly; everyone else sees it through the
 -- server-stamped "KsSwing" attribute (only bumped on cooldown-valid swings).
 
+local KeyframeSequenceProvider = game:GetService("KeyframeSequenceProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -31,6 +32,108 @@ local Melee = {}
 --------------------------------------------------------------------------------
 
 type SwingJoint = { motor: Motor6D, original: CFrame, ratio: number, axis: string }
+
+--------------------------------------------------------------------------------
+-- Native animation track: a swing KeyframeSequence is built in code and
+-- registered at runtime, then played through the Animator at Action priority —
+-- the same pipeline as official animations, so the ARM must move.
+--------------------------------------------------------------------------------
+
+local function makePose(name: string, cframe: CFrame?, parent: Instance): Pose
+    local pose = Instance.new("Pose")
+    pose.Name = name
+    pose.EasingStyle = Enum.PoseEasingStyle.Cubic
+    pose.EasingDirection = Enum.PoseEasingDirection.Out
+    if cframe ~= nil then
+        pose.CFrame = cframe
+    end
+    pose.Parent = parent
+    return pose
+end
+
+local function buildSwingSequence(isR15: boolean): KeyframeSequence
+    local sequence = Instance.new("KeyframeSequence")
+    sequence.Name = "KsMeleeSwing"
+    sequence.Loop = false
+    sequence.Priority = Enum.AnimationPriority.Action
+
+    local function addKeyframe(time: number, armAngle: number, wristAngle: number)
+        local keyframe = Instance.new("Keyframe")
+        keyframe.Time = time
+        local root = makePose("HumanoidRootPart", nil, keyframe)
+        if isR15 then
+            local lowerTorso = makePose("LowerTorso", nil, root)
+            local upperTorso = makePose("UpperTorso", CFrame.Angles(0, -armAngle * 0.1, 0), lowerTorso)
+            local upperArm = makePose("RightUpperArm", CFrame.Angles(armAngle, 0, 0), upperTorso)
+            local lowerArm = makePose("RightLowerArm", CFrame.Angles(armAngle * 0.3, 0, 0), upperArm)
+            makePose("RightHand", CFrame.Angles(wristAngle, 0, 0), lowerArm)
+        else
+            local torso = makePose("Torso", nil, root)
+            makePose("Right Arm", CFrame.Angles(armAngle, 0, 0), torso)
+        end
+        keyframe.Parent = sequence
+    end
+
+    addKeyframe(0, 0, 0)
+    addKeyframe(0.1, math.rad(-170), math.rad(-40)) -- windup: arm whipped up/back
+    addKeyframe(0.26, math.rad(45), math.rad(55)) -- slam down-forward
+    addKeyframe(0.42, 0, 0) -- settle back
+    return sequence
+end
+
+-- Registered per rig type, once
+local swingAnimIds: { [string]: string } = {}
+
+local function getSwingAnimId(isR15: boolean): string?
+    local rigKey = if isR15 then "R15" else "R6"
+    if swingAnimIds[rigKey] ~= nil then
+        return swingAnimIds[rigKey]
+    end
+    local ok, result = pcall(function()
+        return KeyframeSequenceProvider:RegisterKeyframeSequence(buildSwingSequence(isR15))
+    end)
+    if ok and typeof(result) == "string" then
+        swingAnimIds[rigKey] = result
+        print(`[Melee] swing animation registered ({rigKey})`)
+        return result
+    end
+    warn(`[Melee] RegisterKeyframeSequence failed: {result}`)
+    return nil
+end
+
+local function playSwingTrack(character: Model): boolean
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid == nil then
+        return false
+    end
+    local animator = humanoid:FindFirstChildOfClass("Animator")
+    if animator == nil then
+        return false
+    end
+    local isR15 = humanoid.RigType == Enum.HumanoidRigType.R15
+    local animId = getSwingAnimId(isR15)
+    if animId == nil then
+        return false
+    end
+    local ok, err = pcall(function()
+        local animation = Instance.new("Animation")
+        animation.AnimationId = animId
+        local track = animator:LoadAnimation(animation)
+        track.Priority = Enum.AnimationPriority.Action
+        track:Play(0.02)
+        task.delay(1, function()
+            track:Stop()
+            track:Destroy()
+            animation:Destroy()
+        end)
+    end)
+    if not ok then
+        warn(`[Melee] LoadAnimation failed: {err}`)
+        return false
+    end
+    print("[Melee] swing track playing")
+    return true
+end
 
 local function axisAngles(axis: string, angle: number): CFrame
     if axis == "X" then
@@ -114,6 +217,9 @@ local function playSwing(character: Model)
             swing:Destroy()
         end)
     end
+
+    -- Primary path: native animation track (moves the whole arm reliably)
+    playSwingTrack(character)
 
     local joints = collectJoints(character)
     print(`[Melee] joints found: {#joints}`)
