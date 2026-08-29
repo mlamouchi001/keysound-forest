@@ -48,23 +48,132 @@ end
 -- Keyboard floor: the whole play area is paved with keycap tiles
 --------------------------------------------------------------------------------
 
--- True when a world position lands inside a base footprint (bases have their
--- own wooden floor — no keyboard tiles may poke through it)
-local function insideAnyBase(position: Vector3): boolean
+-- No-tile areas: the base footprints and the claim squares. Tiles that only
+-- PARTIALLY overlap one are CUT: subdivided into smaller caps, keeping the
+-- pieces outside and dropping the pieces inside, so the keyboard hugs the
+-- edges cleanly.
+type ExclusionRect = { cframe: CFrame, halfX: number, halfZ: number }
+
+local exclusionRects: { ExclusionRect } = {}
+
+local function buildExclusionRects()
     for _, baseCFrame in BaseLayout.GetCFrames() do
-        local offset = baseCFrame:PointToObjectSpace(position)
-        if math.abs(offset.X) <= Config.BASES.FootprintX / 2 and math.abs(offset.Z) <= Config.BASES.FootprintZ / 2 then
-            return true
+        table.insert(exclusionRects, {
+            cframe = baseCFrame,
+            halfX = Config.BASES.FootprintX / 2,
+            halfZ = Config.BASES.FootprintZ / 2,
+        })
+        local zoneHalf = Config.BASES.ClaimZoneSize / 2 + 0.5
+        table.insert(exclusionRects, {
+            cframe = BaseLayout.ClaimZoneCFrame(baseCFrame),
+            halfX = zoneHalf,
+            halfZ = zoneHalf,
+        })
+    end
+end
+
+-- Classify an axis-aligned tile square against one (possibly rotated) rect
+local function tileVsRect(rect: ExclusionRect, x: number, z: number, half: number): string
+    local insideCorners = 0
+    for _, cornerX in { x - half, x + half } do
+        for _, cornerZ in { z - half, z + half } do
+            local offset = rect.cframe:PointToObjectSpace(Vector3.new(cornerX, 0, cornerZ))
+            if math.abs(offset.X) <= rect.halfX and math.abs(offset.Z) <= rect.halfZ then
+                insideCorners += 1
+            end
         end
     end
-    return false
+    if insideCorners == 4 then
+        return "inside"
+    end
+    if insideCorners > 0 then
+        return "partial"
+    end
+    -- Conservative overlap check via the tile's bounding circle
+    local center = rect.cframe:PointToObjectSpace(Vector3.new(x, 0, z))
+    local dx = math.max(math.abs(center.X) - rect.halfX, 0)
+    local dz = math.max(math.abs(center.Z) - rect.halfZ, 0)
+    local radius = half * 1.4143
+    if dx * dx + dz * dz <= radius * radius then
+        return "partial"
+    end
+    return "outside"
+end
+
+local function classifyTile(x: number, z: number, half: number): string
+    local worst = "outside"
+    for _, rect in exclusionRects do
+        local result = tileVsRect(rect, x, z, half)
+        if result == "inside" then
+            return "inside"
+        elseif result == "partial" then
+            worst = "partial"
+        end
+    end
+    return worst
+end
+
+local MAX_CUT_DEPTH = 2
+
+local function placeCap(rng: Random, folder: Instance, x: number, z: number, size: number, withLetter: boolean)
+    local floorConfig = Config.MAP.KEYFLOOR
+    local gap = floorConfig.Gap * (size / floorConfig.TileSize)
+    local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
+    local cap = makePart({
+        Name = "FloorCap",
+        Size = Vector3.new(size - gap, floorConfig.CapHeight, size - gap),
+        CFrame = CFrame.new(x, capCenterY, z),
+        Color = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)],
+        Material = Enum.Material.SmoothPlastic,
+        CastShadow = false,
+    }, folder)
+
+    -- Random cosmetic letter (full-size caps only; cut pieces stay blank)
+    if withLetter and rng:NextNumber() <= floorConfig.LetterChance then
+        local gui = Instance.new("SurfaceGui")
+        gui.Face = Enum.NormalId.Top
+        gui.CanvasSize = Vector2.new(100, 100)
+        local letter = Instance.new("TextLabel")
+        letter.Size = UDim2.fromScale(0.6, 0.6)
+        letter.Position = UDim2.fromScale(0.2, 0.2)
+        letter.BackgroundTransparency = 1
+        letter.Font = Enum.Font.GothamBold
+        letter.TextScaled = true
+        letter.TextTransparency = 0.15
+        letter.TextColor3 = Color3.fromRGB(72, 72, 82)
+        letter.Text = string.char(rng:NextInteger(65, 90))
+        letter.Parent = gui
+        gui.Parent = cap
+    end
+end
+
+-- Place a tile, cutting it into quarters near base/claim-zone edges
+local function addTile(rng: Random, folder: Instance, x: number, z: number, size: number, depth: number)
+    local state = classifyTile(x, z, size / 2)
+    if state == "inside" then
+        return -- fully swallowed by a base or claim zone
+    end
+    if state == "outside" then
+        placeCap(rng, folder, x, z, size, depth == 0)
+        return
+    end
+    -- Partial overlap: cut into 4 smaller caps (drop the sliver at max depth)
+    if depth < MAX_CUT_DEPTH then
+        local quarter = size / 4
+        local halfSize = size / 2
+        addTile(rng, folder, x - quarter, z - quarter, halfSize, depth + 1)
+        addTile(rng, folder, x + quarter, z - quarter, halfSize, depth + 1)
+        addTile(rng, folder, x - quarter, z + quarter, halfSize, depth + 1)
+        addTile(rng, folder, x + quarter, z + quarter, halfSize, depth + 1)
+    end
 end
 
 local function buildKeyFloor(rng: Random, parent: Instance)
     local floorConfig = Config.MAP.KEYFLOOR
     local pitch = floorConfig.TileSize
-    local capSize = pitch - floorConfig.Gap
     local half = floorConfig.HalfExtent
+
+    buildExclusionRects()
 
     local folder = Instance.new("Folder")
     folder.Name = "KeyFloor"
@@ -81,39 +190,9 @@ local function buildKeyFloor(rng: Random, parent: Instance)
         CastShadow = false,
     }, folder)
 
-    local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
     for x = -half + pitch / 2, half - pitch / 2, pitch do
         for z = -half + pitch / 2, half - pitch / 2, pitch do
-            local tilePosition = Vector3.new(x, 0, z)
-            if insideAnyBase(tilePosition) or BaseLayout.IsInAnyClaimZone(tilePosition, 1) then
-                continue
-            end
-            local cap = makePart({
-                Name = "FloorCap",
-                Size = Vector3.new(capSize, floorConfig.CapHeight, capSize),
-                CFrame = CFrame.new(x, capCenterY, z),
-                Color = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)],
-                Material = Enum.Material.SmoothPlastic,
-                CastShadow = false,
-            }, folder)
-
-            -- Random cosmetic letter, white on the dark cap (reference look)
-            if rng:NextNumber() <= floorConfig.LetterChance then
-                local gui = Instance.new("SurfaceGui")
-                gui.Face = Enum.NormalId.Top
-                gui.CanvasSize = Vector2.new(100, 100)
-                local letter = Instance.new("TextLabel")
-                letter.Size = UDim2.fromScale(0.6, 0.6)
-                letter.Position = UDim2.fromScale(0.2, 0.2)
-                letter.BackgroundTransparency = 1
-                letter.Font = Enum.Font.GothamBold
-                letter.TextScaled = true
-                letter.TextTransparency = 0.15
-                letter.TextColor3 = Color3.fromRGB(72, 72, 82)
-                letter.Text = string.char(rng:NextInteger(65, 90))
-                letter.Parent = gui
-                gui.Parent = cap
-            end
+            addTile(rng, folder, x, z, pitch, 0)
         end
     end
 end
