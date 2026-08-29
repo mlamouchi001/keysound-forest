@@ -19,6 +19,9 @@ local ROW_HEIGHT = 56
 
 local CauldronUI = {}
 
+-- Recipe picked on the SCREEN; the LEVER executes it
+local selectedRecipeId: string? = nil
+
 -- Greedy pick: for each required rarity, take the oldest owned key of that
 -- rarity not already picked, preferring non-equipped keys.
 local function pickInputs(snapshot: Types.ProfileSnapshot, recipe: Types.RecipeDef): { string }?
@@ -174,21 +177,30 @@ local function rebuild(list: ScrollingFrame, snapshot: Types.ProfileSnapshot)
         buttonCorner.CornerRadius = UDim.new(0, 8)
         buttonCorner.Parent = fuseButton
 
+        local isSelected = selectedRecipeId == recipe.id
+        if isSelected then
+            row.BackgroundColor3 = Color3.fromRGB(80, 55, 105)
+        end
+
         if isLocked then
             fuseButton.Text = `♻ {recipe.requiredRebirth}`
             fuseButton.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
             fuseButton.Active = false
             fuseButton.AutoButtonColor = false
         elseif inputs == nil then
-            fuseButton.Text = "Missing"
+            fuseButton.Text = "Manque"
             fuseButton.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
             fuseButton.Active = false
             fuseButton.AutoButtonColor = false
         else
-            fuseButton.Text = "Fuse"
-            fuseButton.BackgroundColor3 = Color3.fromRGB(170, 80, 230)
+            -- Selecting on the SCREEN; the LEVER runs the fusion
+            fuseButton.Text = if isSelected then "✓ Choisi" else "Choisir"
+            fuseButton.BackgroundColor3 = if isSelected
+                then Color3.fromRGB(90, 200, 120)
+                else Color3.fromRGB(170, 80, 230)
             fuseButton.Activated:Connect(function()
-                Remotes.FuseRecipe:FireServer(recipe.id, inputs)
+                selectedRecipeId = if isSelected then nil else recipe.id
+                rebuild(list, snapshot)
             end)
         end
         fuseButton.Parent = row
@@ -206,10 +218,29 @@ function CauldronUI.Start()
         rebuild(list, snapshot)
     end)
 
-    -- Open the panel when the local player triggers any cauldron prompt
     ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
-        if player == Players.LocalPlayer and prompt.ObjectText == "Cauldron" then
+        if player ~= Players.LocalPlayer then
+            return
+        end
+        -- SCREEN: browse and pick a recipe
+        if prompt.ObjectText == "Cauldron" then
             panel.Visible = true
+            return
+        end
+        -- LEVER: run the selected recipe (server re-validates everything)
+        if prompt.ObjectText == "CauldronLever" then
+            local snapshot = ClientState.Snapshot
+            local recipe = if selectedRecipeId then Config.RecipeById[selectedRecipeId :: string] else nil
+            if recipe == nil or snapshot == nil then
+                panel.Visible = true -- nothing selected: show the recipes instead
+                return
+            end
+            local inputs = pickInputs(snapshot :: Types.ProfileSnapshot, recipe)
+            if inputs == nil then
+                panel.Visible = true -- missing ingredients: show what's needed
+                return
+            end
+            Remotes.FuseRecipe:FireServer(recipe.id, inputs)
         end
     end)
 end

@@ -632,12 +632,23 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     leverKnob.Parent = fuseLever
 
     makeSign(fuseMachine, "⚗️ FUSE", Color3.fromRGB(200, 140, 255))
-    local fusePrompt = Instance.new("ProximityPrompt")
-    fusePrompt.ActionText = "Pull lever"
-    fusePrompt.ObjectText = "Cauldron" -- CauldronUI listens for this tag
-    fusePrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-    fusePrompt.RequiresLineOfSight = false
-    fusePrompt.Parent = fuseLever
+
+    -- SCREEN: browse & pick a recipe (opens the fusion menu client-side)
+    local screenPrompt = Instance.new("ProximityPrompt")
+    screenPrompt.ActionText = "Voir les recettes"
+    screenPrompt.ObjectText = "Cauldron" -- CauldronUI listens for this tag
+    screenPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+    screenPrompt.RequiresLineOfSight = false
+    screenPrompt.Parent = screen
+
+    -- LEVER: pull to RUN the selected recipe (CauldronUI listens for this tag
+    -- and fires FuseRecipe with the chosen inputs; server re-validates all)
+    local runPrompt = Instance.new("ProximityPrompt")
+    runPrompt.ActionText = "Lancer la fusion"
+    runPrompt.ObjectText = "CauldronLever"
+    runPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+    runPrompt.RequiresLineOfSight = false
+    runPrompt.Parent = fuseLever
 
     makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
 
