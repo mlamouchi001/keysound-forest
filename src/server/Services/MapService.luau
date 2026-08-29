@@ -375,7 +375,29 @@ local function buildTrunk(
     return bottom
 end
 
-local function makeLeafBlob(rng: Random, center: Vector3, size: number, color: Color3, parent: Instance)
+-- Small flattened pads half-sunk into a tuft's surface, each oriented along
+-- its own outward direction: the silhouette turns lumpy and leaf-clustered
+-- instead of a smooth ball. Shadowless — they are pure silhouette detail.
+local function makeLeafPads(rng: Random, center: Vector3, size: number, color: Color3, parent: Instance)
+    for _ = 1, rng:NextInteger(3, 4) do
+        local direction = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.1, 1), rng:NextNumber(-1, 1)).Unit
+        local padSize = size * rng:NextNumber(0.34, 0.48)
+        local at = center + direction * size * rng:NextNumber(0.36, 0.46)
+        makePart({
+            Name = "LeafPad",
+            Shape = Enum.PartType.Ball,
+            Size = Vector3.new(padSize, padSize * 0.45, padSize),
+            -- Flat side facing outward (local Y aligned with `direction`)
+            CFrame = CFrame.new(at, at + direction) * CFrame.Angles(-math.pi / 2, 0, 0),
+            Color = jitterColor(rng, color:Lerp(Color3.new(1, 1, 1), 0.1)),
+            Material = Enum.Material.LeafyGrass,
+            CanCollide = false,
+            CastShadow = false,
+        }, parent)
+    end
+end
+
+local function makeLeafBlob(rng: Random, center: Vector3, size: number, color: Color3, parent: Instance, pads: boolean?)
     makePart({
         Name = "Leaves",
         Shape = Enum.PartType.Ball,
@@ -391,6 +413,9 @@ local function makeLeafBlob(rng: Random, center: Vector3, size: number, color: C
         Material = Enum.Material.LeafyGrass,
         CanCollide = false,
     }, parent)
+    if pads == true then
+        makeLeafPads(rng, center, size, color, parent)
+    end
 end
 
 local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance, giant: boolean?)
@@ -438,7 +463,8 @@ local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance, 
             to + out * canopySize * 0.12,
             canopySize * rng:NextNumber(0.5, 0.68),
             jitterColor(rng, baseColor),
-            parent
+            parent,
+            true
         )
         -- Second branching level: each branch forks into 1-2 leafy twigs, so
         -- the silhouette gets small irregular lobes instead of big lumps
@@ -466,7 +492,8 @@ local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance, 
         crownBase + Vector3.new(0, canopySize * 0.62, 0),
         canopySize * rng:NextNumber(0.5, 0.62),
         baseColor:Lerp(Color3.new(1, 1, 1), 0.12),
-        parent
+        parent,
+        true
     )
 end
 
@@ -530,7 +557,7 @@ local function buildBirch(rng: Random, position: Vector3, parent: Instance)
         )
     end
     -- Airy, small paired tufts high on the trunk
-    makeLeafBlob(rng, crownBase + Vector3.new(0, canopySize * 0.2, 0), canopySize, baseColor, parent)
+    makeLeafBlob(rng, crownBase + Vector3.new(0, canopySize * 0.2, 0), canopySize, baseColor, parent, true)
     for _ = 1, 2 do
         local out = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.3, 0.8), rng:NextNumber(-1, 1)).Unit
         makeLeafBlob(
@@ -591,7 +618,8 @@ local function buildBush(rng: Random, position: Vector3, parent: Instance)
             position + offset + Vector3.new(0, blobSize * 0.28, 0),
             blobSize,
             jitterColor(rng, baseColor),
-            parent
+            parent,
+            index == 1
         )
     end
 end
