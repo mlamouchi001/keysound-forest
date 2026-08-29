@@ -633,6 +633,31 @@ local function buildBase(index: number, cframe: CFrame): BaseState
 
     makeSign(fuseMachine, "⚗️ FUSE", Color3.fromRGB(200, 140, 255))
 
+    -- LOAD button: green mushroom button on its own pedestal — pressing it
+    -- drops the chosen recipe's keys into the glass dome (client preview)
+    machinePart(
+        "LoadPedestal",
+        Enum.PartType.Block,
+        Vector3.new(0.8, 1.6, 0.8),
+        Color3.fromRGB(50, 46, 54),
+        Enum.Material.DiamondPlate,
+        CFrame.new(-1.4, 0.8, -3)
+    )
+    local loadButton = machinePart(
+        "LoadButton",
+        Enum.PartType.Ball,
+        Vector3.new(0.9, 0.5, 0.9),
+        Color3.fromRGB(70, 220, 110),
+        Enum.Material.Neon,
+        CFrame.new(-1.4, 1.75, -3)
+    )
+    local loadPrompt = Instance.new("ProximityPrompt")
+    loadPrompt.ActionText = "Mettre les touches"
+    loadPrompt.ObjectText = "CauldronLoad" -- CauldronUI listens for this tag
+    loadPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+    loadPrompt.RequiresLineOfSight = false
+    loadPrompt.Parent = loadButton
+
     -- SCREEN: browse & pick a recipe (opens the fusion menu client-side)
     local screenPrompt = Instance.new("ProximityPrompt")
     screenPrompt.ActionText = "Voir les recettes"

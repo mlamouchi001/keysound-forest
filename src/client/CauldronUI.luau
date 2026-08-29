@@ -21,8 +21,10 @@ local ROW_HEIGHT = 56
 
 local CauldronUI = {}
 
--- Recipe picked on the SCREEN; the LEVER executes it
+-- Recipe picked on the SCREEN, keys loaded with the GREEN BUTTON, fusion run
+-- with the LEVER
 local selectedRecipeId: string? = nil
+local ingredientsLoaded = false
 
 -- Greedy pick: for each required rarity, take the oldest owned key of that
 -- rarity not already picked, preferring non-equipped keys.
@@ -311,6 +313,7 @@ local function rebuild(list: ScrollingFrame, snapshot: Types.ProfileSnapshot)
                 else Color3.fromRGB(170, 80, 230)
             fuseButton.Activated:Connect(function()
                 selectedRecipeId = if isSelected then nil else recipe.id
+                ingredientsLoaded = false -- new choice: the dome must be reloaded
                 rebuild(list, snapshot)
             end)
         end
@@ -319,8 +322,12 @@ local function rebuild(list: ScrollingFrame, snapshot: Types.ProfileSnapshot)
         row.Parent = list
     end
 
-    -- Reflect the selection inside the machine's glass dome
-    updateDome(snapshot)
+    -- The dome shows the keys only once they have been LOADED (green button)
+    if ingredientsLoaded then
+        updateDome(snapshot)
+    else
+        clearDome()
+    end
 end
 
 function CauldronUI.Start()
@@ -341,20 +348,40 @@ function CauldronUI.Start()
             panel.Visible = true
             return
         end
-        -- LEVER: run the selected recipe (server re-validates everything)
-        if prompt.ObjectText == "CauldronLever" then
+        -- GREEN BUTTON: load the chosen recipe's keys into the dome
+        if prompt.ObjectText == "CauldronLoad" then
             local snapshot = ClientState.Snapshot
             local recipe = if selectedRecipeId then Config.RecipeById[selectedRecipeId :: string] else nil
             if recipe == nil or snapshot == nil then
-                panel.Visible = true -- nothing selected: show the recipes instead
+                panel.Visible = true -- pick a recipe on the screen first
+                return
+            end
+            if pickInputs(snapshot :: Types.ProfileSnapshot, recipe) == nil then
+                panel.Visible = true -- missing ingredients: show what's needed
+                return
+            end
+            ingredientsLoaded = true
+            updateDome(snapshot :: Types.ProfileSnapshot)
+            return
+        end
+        -- LEVER: run the loaded recipe (server re-validates everything)
+        if prompt.ObjectText == "CauldronLever" then
+            local snapshot = ClientState.Snapshot
+            local recipe = if selectedRecipeId then Config.RecipeById[selectedRecipeId :: string] else nil
+            if recipe == nil or snapshot == nil or not ingredientsLoaded then
+                panel.Visible = true -- choose on the screen, then load, then pull
                 return
             end
             local inputs = pickInputs(snapshot :: Types.ProfileSnapshot, recipe)
             if inputs == nil then
-                panel.Visible = true -- missing ingredients: show what's needed
+                ingredientsLoaded = false
+                clearDome()
+                panel.Visible = true -- ingredients vanished (stolen?): re-check
                 return
             end
             Remotes.FuseRecipe:FireServer(recipe.id, inputs)
+            ingredientsLoaded = false
+            clearDome() -- the brew swallows the keys; podium updates follow
         end
     end)
 end
