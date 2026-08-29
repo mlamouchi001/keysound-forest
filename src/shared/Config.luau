@@ -415,8 +415,8 @@ Config.MAP = {
     -- slab: the slab shows through the gaps, reading as recessed grooves
     -- between the caps. Caps sink when stepped on (client animation).
     KEYFLOOR = {
-        TileSize = 6, -- stud grid pitch (smaller caps)
-        Gap = 0.8, -- groove width between caps
+        TileSize = 5, -- stud grid pitch (smaller caps)
+        Gap = 0.7, -- groove width between caps
         HalfExtent = 240, -- paved square: -HalfExtent..+HalfExtent
         LetterChance = 1, -- every whole cap shows a letter
         CapHeight = 2.6, -- tall caps: deep grooves and a bigger press travel
