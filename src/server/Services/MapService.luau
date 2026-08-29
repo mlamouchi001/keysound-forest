@@ -682,9 +682,20 @@ end
 --------------------------------------------------------------------------------
 
 -- Accepts either individual tree Models or a whole pack Model (a Model whose
--- direct children are themselves several Models): packs are unwrapped
+-- direct children are themselves several Models): packs are unwrapped.
+-- Sources, in priority order:
+--   1. a "TreeTemplates" folder dropped in Workspace from Studio (quick test:
+--      paste a Toolbox tree there and hit Play) — pulled out of the map so
+--      the raw template never shows;
+--   2. ReplicatedStorage.TreeTemplates (synced from assets/trees/, durable).
 local function collectTreeTemplates(): { Model }
-    local folder = ReplicatedStorage:FindFirstChild("TreeTemplates")
+    local folder: Instance? = Workspace:FindFirstChild("TreeTemplates")
+    if folder ~= nil then
+        -- Hide the raw templates; clones are parented into the Forest folder
+        folder.Parent = game:GetService("ServerStorage")
+    else
+        folder = ReplicatedStorage:FindFirstChild("TreeTemplates")
+    end
     if folder == nil then
         return {}
     end
@@ -704,9 +715,11 @@ local function collectTreeTemplates(): { Model }
         end
         if #subModels >= 2 and not hasDirectParts then
             for _, subModel in subModels do
-                table.insert(templates, subModel)
+                if subModel:FindFirstChildWhichIsA("BasePart", true) ~= nil then
+                    table.insert(templates, subModel)
+                end
             end
-        else
+        elseif child:FindFirstChildWhichIsA("BasePart", true) ~= nil then
             table.insert(templates, child)
         end
     end
