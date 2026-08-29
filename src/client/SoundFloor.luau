@@ -17,6 +17,7 @@ local Config = require(Shared:WaitForChild("Config"))
 
 local ATTRIBUTE_NAME = "EquippedKeyId"
 local FLOOR_TILE_NAME = "FloorCap"
+local FLOOR_PLATE_NAME = "FloorTop" -- raised top plate, child of the cap
 
 local SoundFloor = {}
 
@@ -29,11 +30,11 @@ local function pressTile(tile: BasePart)
     end
     tile:SetAttribute("KsPressing", true)
 
-    -- The cap and its convex dome (child "FloorDome") sink together
+    -- The cap and its raised top plate sink together
     local parts: { BasePart } = { tile }
-    local dome = tile:FindFirstChild("FloorDome")
-    if dome ~= nil and dome:IsA("BasePart") then
-        table.insert(parts, dome)
+    local plate = tile:FindFirstChild(FLOOR_PLATE_NAME)
+    if plate ~= nil and plate:IsA("BasePart") then
+        table.insert(parts, plate)
     end
 
     local downInfo = TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -118,8 +119,12 @@ local function watchCharacter(character: Model)
         -- What is underfoot? Only keyboard tiles react.
         local result =
             Workspace:Raycast(root.Position, Vector3.new(0, -Config.SOUND_FLOOR.GroundRayLength, 0), rayParams)
-        local hit = if result then result.Instance else nil
-        if hit == nil or hit.Name ~= FLOOR_TILE_NAME then
+        local hit: Instance? = if result then result.Instance else nil
+        -- Feet usually land on the raised plate: resolve to its parent cap
+        if hit ~= nil and hit.Name == FLOOR_PLATE_NAME then
+            hit = hit.Parent
+        end
+        if hit == nil or hit.Name ~= FLOOR_TILE_NAME or not hit:IsA("BasePart") then
             lastTile = nil -- stepping off the keyboard resets the trigger
             return
         end

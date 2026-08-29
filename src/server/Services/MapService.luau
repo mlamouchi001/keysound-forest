@@ -136,17 +136,37 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
         return
     end
     local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
+    local centerX = (piece.minX + piece.maxX) / 2
+    local centerZ = (piece.minZ + piece.maxZ) / 2
     local shade = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)]
-    -- Darker sides read as the bevel; the rounded pastel top is drawn on the
-    -- top face (Parts have no corner radius, so the rounding is a SurfaceGui)
+    local darkShade = shade:Lerp(Color3.new(0, 0, 0), 0.35)
+    -- Dark base block: its exposed top rim around the raised plate reads as a
+    -- 3D bevel, and its sides are the keycap's dark flanks
     local cap = makePart({
         Name = "FloorCap",
         Size = Vector3.new(sizeX, floorConfig.CapHeight, sizeZ),
-        CFrame = CFrame.new((piece.minX + piece.maxX) / 2, capCenterY, (piece.minZ + piece.maxZ) / 2),
-        Color = shade:Lerp(Color3.new(0, 0, 0), 0.35),
+        CFrame = CFrame.new(centerX, capCenterY, centerZ),
+        Color = darkShade,
         Material = Enum.Material.SmoothPlastic,
         CastShadow = false,
     }, folder)
+
+    -- Raised, inset top plate: real 3D relief. Its own top face is painted
+    -- with a rounded pastel Frame, so the plate's corners show the dark base
+    -- through — the top corners read ROUNDED without any dome
+    local plateSizeX = sizeX - 0.55
+    local plateSizeZ = sizeZ - 0.55
+    local host: Part = cap
+    if plateSizeX >= 0.8 and plateSizeZ >= 0.8 then
+        host = makePart({
+            Name = "FloorTop",
+            Size = Vector3.new(plateSizeX, 0.5, plateSizeZ),
+            CFrame = CFrame.new(centerX, floorConfig.CapTopY + 0.25, centerZ),
+            Color = darkShade,
+            Material = Enum.Material.SmoothPlastic,
+            CastShadow = false,
+        }, cap)
+    end
 
     local gui = Instance.new("SurfaceGui")
     gui.Face = Enum.NormalId.Top
@@ -156,10 +176,10 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
     top.BackgroundColor3 = shade
     top.BorderSizePixel = 0
     local topCorner = Instance.new("UICorner")
-    topCorner.CornerRadius = UDim.new(0.18, 0)
+    topCorner.CornerRadius = UDim.new(0.22, 0)
     topCorner.Parent = top
     top.Parent = gui
-    gui.Parent = cap
+    gui.Parent = host
 
     -- Random cosmetic letter (whole caps only; cut pieces stay blank)
     if withLetter and rng:NextNumber() <= floorConfig.LetterChance then
