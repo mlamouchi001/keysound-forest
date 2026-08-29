@@ -200,7 +200,7 @@ Config.ECONOMY = {
 --------------------------------------------------------------------------------
 Config.BARRIER = {
     CloseDuration = 30, -- seconds the barrier stays closed once triggered
-    Cooldown = 80, -- seconds between two closes (server-authoritative)
+    Cooldown = 0, -- no delay between closes (raise to re-enable a cooldown)
 }
 
 --------------------------------------------------------------------------------
