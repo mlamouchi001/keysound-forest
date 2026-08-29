@@ -112,34 +112,38 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
     if sizeX < MIN_PIECE_SIZE or sizeZ < MIN_PIECE_SIZE then
         return
     end
-    local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
     local shade = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)]
-    -- Darker sides read as the bevel; the rounded pastel top is drawn on the
-    -- top face (Parts have no corner radius, so the rounding is a SurfaceGui)
-    local cap = makePart({
+    local centerX = (piece.minX + piece.maxX) / 2
+    local centerZ = (piece.minZ + piece.maxZ) / 2
+
+    -- SCULPTED keycap: a tall darker body topped by a genuinely rounded dome
+    -- (squashed ball) in the pastel shade — real geometry, not a drawn top.
+    local bodyTop = floorConfig.CapTopY - floorConfig.DomeHeight / 2
+    local body = makePart({
         Name = "FloorCap",
-        Size = Vector3.new(sizeX, floorConfig.CapHeight, sizeZ),
-        CFrame = CFrame.new((piece.minX + piece.maxX) / 2, capCenterY, (piece.minZ + piece.maxZ) / 2),
+        Size = Vector3.new(sizeX, bodyTop, sizeZ),
+        CFrame = CFrame.new(centerX, bodyTop / 2, centerZ),
         Color = shade:Lerp(Color3.new(0, 0, 0), 0.35),
         Material = Enum.Material.SmoothPlastic,
         CastShadow = false,
     }, folder)
 
-    local gui = Instance.new("SurfaceGui")
-    gui.Face = Enum.NormalId.Top
-    gui.CanvasSize = Vector2.new(100, 100)
-    local top = Instance.new("Frame")
-    top.Size = UDim2.fromScale(1, 1)
-    top.BackgroundColor3 = shade
-    top.BorderSizePixel = 0
-    local topCorner = Instance.new("UICorner")
-    topCorner.CornerRadius = UDim.new(0.18, 0)
-    topCorner.Parent = top
-    top.Parent = gui
-    gui.Parent = cap
+    local dome = Instance.new("Part")
+    dome.Name = "Dome"
+    dome.Shape = Enum.PartType.Ball
+    dome.Size = Vector3.new(sizeX * 0.98, floorConfig.DomeHeight, sizeZ * 0.98)
+    dome.Color = shade
+    dome.Material = Enum.Material.SmoothPlastic
+    dome.Anchored = true
+    dome.CastShadow = false
+    dome.CFrame = CFrame.new(centerX, bodyTop, centerZ)
+    dome.Parent = body
 
     -- Random cosmetic letter (whole caps only; cut pieces stay blank)
     if withLetter and rng:NextNumber() <= floorConfig.LetterChance then
+        local gui = Instance.new("SurfaceGui")
+        gui.Face = Enum.NormalId.Top
+        gui.CanvasSize = Vector2.new(100, 100)
         local letter = Instance.new("TextLabel")
         letter.Size = UDim2.fromScale(0.6, 0.6)
         letter.Position = UDim2.fromScale(0.2, 0.2)
@@ -149,7 +153,8 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
         letter.TextTransparency = 0.15
         letter.TextColor3 = Color3.fromRGB(72, 72, 82)
         letter.Text = string.char(rng:NextInteger(65, 90))
-        letter.Parent = top
+        letter.Parent = gui
+        gui.Parent = dome
     end
 end
 
