@@ -380,9 +380,11 @@ end
 -- instead of a smooth ball. Shadowless — they are pure silhouette detail.
 local function makeLeafPads(rng: Random, center: Vector3, size: number, color: Color3, parent: Instance)
     for _ = 1, rng:NextInteger(3, 4) do
-        local direction = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.1, 1), rng:NextNumber(-1, 1)).Unit
+        -- Upper hemisphere only, and close enough to stay half-buried in the
+        -- tuft — pads must never read as detached, floating leaves
+        local direction = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.35, 1), rng:NextNumber(-1, 1)).Unit
         local padSize = size * rng:NextNumber(0.34, 0.48)
-        local at = center + direction * size * rng:NextNumber(0.36, 0.46)
+        local at = center + direction * size * rng:NextNumber(0.22, 0.3)
         makePart({
             Name = "LeafPad",
             Shape = Enum.PartType.Ball,
@@ -601,28 +603,9 @@ local function buildRock(rng: Random, position: Vector3, parent: Instance)
 end
 
 --------------------------------------------------------------------------------
--- Undergrowth: bushes, fallen mossy logs, cut stumps, mushroom clusters —
+-- Undergrowth: fallen mossy logs, cut stumps, mushroom clusters —
 -- the small clutter that makes the forest floor feel lived-in
 --------------------------------------------------------------------------------
-
-local function buildBush(rng: Random, position: Vector3, parent: Instance)
-    local size = rng:NextNumber(2.4, 4.2)
-    local baseColor = BROADLEAF_COLORS[rng:NextInteger(1, #BROADLEAF_COLORS)]
-    for index = 1, rng:NextInteger(2, 3) do
-        local blobSize = size * (if index == 1 then 1 else rng:NextNumber(0.55, 0.8))
-        local offset = if index == 1
-            then Vector3.zero
-            else Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)).Unit * size * 0.45
-        makeLeafBlob(
-            rng,
-            position + offset + Vector3.new(0, blobSize * 0.28, 0),
-            blobSize,
-            jitterColor(rng, baseColor),
-            parent,
-            index == 1
-        )
-    end
-end
 
 local function buildLog(rng: Random, position: Vector3, parent: Instance)
     local length = rng:NextNumber(6, 11)
@@ -745,10 +728,9 @@ function MapService.Init()
     -- Undergrowth sits ON the keycap surface (trees are sunk into it, but a
     -- mushroom planted at slab height would vanish inside a cap)
     local groundY = Config.MAP.KEYFLOOR.CapTopY
-    -- Bushes and mushrooms mostly cluster at tree trunks; logs and stumps
-    -- scatter anywhere (a felled tree lies where it fell)
+    -- Mushrooms mostly cluster at tree trunks; logs and stumps scatter
+    -- anywhere (a felled tree lies where it fell)
     local undergrowth: { { count: number, nearTrees: number, build: (Random, Vector3, Instance) -> () } } = {
-        { count = Config.MAP.BushCount, nearTrees = 0.6, build = buildBush },
         { count = Config.MAP.LogCount, nearTrees = 0, build = buildLog },
         { count = Config.MAP.StumpCount, nearTrees = 0, build = buildStump },
         { count = Config.MAP.MushroomCount, nearTrees = 0.7, build = buildMushrooms },

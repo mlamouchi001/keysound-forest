@@ -397,7 +397,6 @@ Config.MAP = {
     TreeSpacing = 16, -- minimum distance between two trunks
     RockCount = 50,
     -- Undergrowth clutter (forest-floor realism)
-    BushCount = 80,
     LogCount = 22,
     StumpCount = 14,
     MushroomCount = 36,
