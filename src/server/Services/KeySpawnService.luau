@@ -224,20 +224,28 @@ local function spawnKey()
     local cap = Instance.new("Part")
     cap.Name = "Cap"
     cap.Size = Vector3.new(2.7, 0.7, 2.7)
-    cap.Color = rarity.color
+    cap.Color = rarity.color:Lerp(Color3.new(0, 0, 0), 0.3) -- darker sides = bevel
     cap.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
     cap.Anchored = true
     cap.CanCollide = false
     cap.CFrame = part.CFrame * CFrame.new(0, 0.75, 0)
     cap.Parent = part
 
-    -- Random letter, stamped once and kept for this copy's whole life
+    -- Rounded colored top with the copy's lifetime random letter
     local letter = string.char(rng:NextInteger(65, 90))
     part:SetAttribute("Letter", letter)
     local luminance = rarity.color.R * 0.3 + rarity.color.G * 0.6 + rarity.color.B * 0.1
     local letterGui = Instance.new("SurfaceGui")
     letterGui.Face = Enum.NormalId.Top
     letterGui.CanvasSize = Vector2.new(100, 100)
+    local topFrame = Instance.new("Frame")
+    topFrame.Size = UDim2.fromScale(1, 1)
+    topFrame.BackgroundColor3 = rarity.color
+    topFrame.BorderSizePixel = 0
+    local topCorner = Instance.new("UICorner")
+    topCorner.CornerRadius = UDim.new(0.18, 0)
+    topCorner.Parent = topFrame
+    topFrame.Parent = letterGui
     local letterLabel = Instance.new("TextLabel")
     letterLabel.Size = UDim2.fromScale(1, 1)
     letterLabel.BackgroundTransparency = 1
@@ -245,7 +253,7 @@ local function spawnKey()
     letterLabel.TextScaled = true
     letterLabel.TextColor3 = if luminance < 0.4 then Color3.fromRGB(240, 240, 240) else Color3.fromRGB(40, 40, 45)
     letterLabel.Text = letter
-    letterLabel.Parent = letterGui
+    letterLabel.Parent = topFrame
     letterGui.Parent = cap
 
     local prompt = Instance.new("ProximityPrompt")

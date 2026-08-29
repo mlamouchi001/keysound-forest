@@ -113,20 +113,33 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
         return
     end
     local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
+    local shade = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)]
+    -- Darker sides read as the bevel; the rounded pastel top is drawn on the
+    -- top face (Parts have no corner radius, so the rounding is a SurfaceGui)
     local cap = makePart({
         Name = "FloorCap",
         Size = Vector3.new(sizeX, floorConfig.CapHeight, sizeZ),
         CFrame = CFrame.new((piece.minX + piece.maxX) / 2, capCenterY, (piece.minZ + piece.maxZ) / 2),
-        Color = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)],
+        Color = shade:Lerp(Color3.new(0, 0, 0), 0.35),
         Material = Enum.Material.SmoothPlastic,
         CastShadow = false,
     }, folder)
 
+    local gui = Instance.new("SurfaceGui")
+    gui.Face = Enum.NormalId.Top
+    gui.CanvasSize = Vector2.new(100, 100)
+    local top = Instance.new("Frame")
+    top.Size = UDim2.fromScale(1, 1)
+    top.BackgroundColor3 = shade
+    top.BorderSizePixel = 0
+    local topCorner = Instance.new("UICorner")
+    topCorner.CornerRadius = UDim.new(0.18, 0)
+    topCorner.Parent = top
+    top.Parent = gui
+    gui.Parent = cap
+
     -- Random cosmetic letter (whole caps only; cut pieces stay blank)
     if withLetter and rng:NextNumber() <= floorConfig.LetterChance then
-        local gui = Instance.new("SurfaceGui")
-        gui.Face = Enum.NormalId.Top
-        gui.CanvasSize = Vector2.new(100, 100)
         local letter = Instance.new("TextLabel")
         letter.Size = UDim2.fromScale(0.6, 0.6)
         letter.Position = UDim2.fromScale(0.2, 0.2)
@@ -136,8 +149,7 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
         letter.TextTransparency = 0.15
         letter.TextColor3 = Color3.fromRGB(72, 72, 82)
         letter.Text = string.char(rng:NextInteger(65, 90))
-        letter.Parent = gui
-        gui.Parent = cap
+        letter.Parent = top
     end
 end
 
