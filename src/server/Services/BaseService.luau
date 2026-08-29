@@ -476,23 +476,91 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     flames.LightEmission = 0.8
     flames.Parent = flameAttachment
 
-    -- Control panel with a glowing screen facing the walkway
+    -- Control console facing the walkway: metal cabinet, dark bezel, a real
+    -- rendered screen (title, gauges, status) and indicator lights
+    local panelRotation = CFrame.Angles(0, math.rad(25), 0)
     machinePart(
         "Panel",
         Enum.PartType.Block,
-        Vector3.new(2.4, 3.4, 0.8),
+        Vector3.new(2.6, 3.6, 0.8),
         Color3.fromRGB(45, 42, 50),
         Enum.Material.Metal,
-        CFrame.new(-3.4, 1.7, -2.4) * CFrame.Angles(0, math.rad(25), 0)
+        CFrame.new(-3.4, 1.8, -2.4) * panelRotation
     )
     machinePart(
+        "ScreenBezel",
+        Enum.PartType.Block,
+        Vector3.new(2.2, 1.7, 0.18),
+        Color3.fromRGB(22, 22, 26),
+        Enum.Material.SmoothPlastic,
+        CFrame.new(-3.4, 2.5, -2.83) * panelRotation
+    )
+    local screen = machinePart(
         "Screen",
         Enum.PartType.Block,
-        Vector3.new(1.8, 1.2, 0.15),
-        Color3.fromRGB(120, 255, 180),
-        Enum.Material.Neon,
-        CFrame.new(-3.4, 2.3, -2.85) * CFrame.Angles(0, math.rad(25), 0)
+        Vector3.new(1.9, 1.4, 0.1),
+        Color3.fromRGB(10, 24, 16),
+        Enum.Material.Glass,
+        CFrame.new(-3.4, 2.5, -2.92) * panelRotation
     )
+
+    -- Screen contents (drawn on the front face)
+    local screenGui = Instance.new("SurfaceGui")
+    screenGui.Face = Enum.NormalId.Front
+    screenGui.CanvasSize = Vector2.new(190, 140)
+    screenGui.LightInfluence = 0
+    screenGui.Brightness = 2
+    local screenTitle = Instance.new("TextLabel")
+    screenTitle.Size = UDim2.new(1, 0, 0, 34)
+    screenTitle.BackgroundTransparency = 1
+    screenTitle.Font = Enum.Font.Code
+    screenTitle.TextScaled = true
+    screenTitle.TextColor3 = Color3.fromRGB(120, 255, 180)
+    screenTitle.Text = "⚗ FUSION v2.1"
+    screenTitle.Parent = screenGui
+    for barIndex, barData in
+        {
+            { 0.85, Color3.fromRGB(120, 255, 180) },
+            { 0.55, Color3.fromRGB(255, 210, 90) },
+            { 0.3, Color3.fromRGB(255, 110, 90) },
+        }
+    do
+        local track = Instance.new("Frame")
+        track.Size = UDim2.new(0.8, 0, 0, 12)
+        track.Position = UDim2.new(0.1, 0, 0, 30 + barIndex * 22)
+        track.BackgroundColor3 = Color3.fromRGB(30, 50, 40)
+        track.BorderSizePixel = 0
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.fromScale(barData[1] :: number, 1)
+        fill.BackgroundColor3 = barData[2] :: Color3
+        fill.BorderSizePixel = 0
+        fill.Parent = track
+        track.Parent = screenGui
+    end
+    local screenStatus = Instance.new("TextLabel")
+    screenStatus.Size = UDim2.new(1, 0, 0, 24)
+    screenStatus.Position = UDim2.new(0, 0, 1, -26)
+    screenStatus.BackgroundTransparency = 1
+    screenStatus.Font = Enum.Font.Code
+    screenStatus.TextScaled = true
+    screenStatus.TextColor3 = Color3.fromRGB(120, 255, 180)
+    screenStatus.Text = "> READY_"
+    screenStatus.Parent = screenGui
+    screenGui.Parent = screen
+
+    -- Indicator lights under the screen
+    for lightIndex, lightColor in
+        { Color3.fromRGB(90, 255, 120), Color3.fromRGB(255, 200, 80), Color3.fromRGB(255, 80, 80) }
+    do
+        machinePart(
+            "IndicatorLight",
+            Enum.PartType.Ball,
+            Vector3.new(0.25, 0.25, 0.25),
+            lightColor,
+            Enum.Material.Neon,
+            CFrame.new(-3.9 + lightIndex * 0.35, 1.35, -2.85) * panelRotation
+        )
+    end
 
     -- Purple wisps rising from the brew
     local brewAttachment = Instance.new("Attachment")
@@ -508,25 +576,59 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     wisps.LightEmission = 0.6
     wisps.Parent = brewAttachment
 
-    -- The pull lever, on its stand beside the panel
+    -- The pull lever: a real mechanism on its own console — pedestal column,
+    -- slotted top housing, pivot axle, cocked-back steel shaft, red ball grip
+    machinePart(
+        "LeverColumn",
+        Enum.PartType.Block,
+        Vector3.new(1, 2.6, 1),
+        Color3.fromRGB(50, 46, 54),
+        Enum.Material.DiamondPlate,
+        CFrame.new(-5.4, 1.3, -1.6)
+    )
+    machinePart(
+        "LeverHousing",
+        Enum.PartType.Block,
+        Vector3.new(1.3, 0.45, 2.4),
+        Color3.fromRGB(70, 66, 76),
+        Enum.Material.Metal,
+        CFrame.new(-5.4, 2.8, -1.6)
+    )
+    machinePart(
+        "LeverSlot",
+        Enum.PartType.Block,
+        Vector3.new(0.35, 0.1, 1.9),
+        Color3.fromRGB(15, 15, 18),
+        Enum.Material.SmoothPlastic,
+        CFrame.new(-5.4, 3.05, -1.6)
+    )
+    machinePart(
+        "LeverPivot",
+        Enum.PartType.Cylinder,
+        Vector3.new(1.5, 0.35, 0.35),
+        Color3.fromRGB(160, 150, 130),
+        Enum.Material.Metal,
+        CFrame.new(-5.4, 2.85, -1.6)
+    )
     local fuseLever = Instance.new("Part")
     fuseLever.Name = "Lever"
-    fuseLever.Size = Vector3.new(0.4, 2.6, 0.4)
-    fuseLever.Color = Color3.fromRGB(230, 60, 60)
-    fuseLever.Material = Enum.Material.Neon
+    fuseLever.Size = Vector3.new(0.22, 2.4, 0.22)
+    fuseLever.Color = Color3.fromRGB(185, 185, 195)
+    fuseLever.Material = Enum.Material.Metal
     fuseLever.Anchored = true
     fuseLever.CanCollide = false
-    fuseLever.CFrame = machineBase * CFrame.new(-3.4, 3.9, -2.2) * CFrame.Angles(-0.5, 0, 0)
+    -- Cocked back toward the player, pivoting from the housing
+    fuseLever.CFrame = machineBase * CFrame.new(-5.4, 3.9, -2.15) * CFrame.Angles(-0.45, 0, 0)
     fuseLever.Parent = fuseMachine
     local leverKnob = Instance.new("Part")
     leverKnob.Name = "Knob"
     leverKnob.Shape = Enum.PartType.Ball
-    leverKnob.Size = Vector3.new(0.8, 0.8, 0.8)
-    leverKnob.Color = Color3.fromRGB(255, 120, 120)
-    leverKnob.Material = Enum.Material.SmoothPlastic
+    leverKnob.Size = Vector3.new(0.75, 0.75, 0.75)
+    leverKnob.Color = Color3.fromRGB(230, 50, 50)
+    leverKnob.Material = Enum.Material.Neon
     leverKnob.Anchored = true
     leverKnob.CanCollide = false
-    leverKnob.CFrame = machineBase * CFrame.new(-3.4, 5.1, -2.85)
+    leverKnob.CFrame = machineBase * CFrame.new(-5.4, 4.95, -2.68)
     leverKnob.Parent = fuseLever
 
     makeSign(fuseMachine, "⚗️ FUSE", Color3.fromRGB(200, 140, 255))
