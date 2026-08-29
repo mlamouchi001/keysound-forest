@@ -30,7 +30,7 @@ IDS_FILE="src/shared/SoundIds.luau"
 MAPPING_FILE="$(mktemp)"
 
 # Seed the mapping with any ids already uploaded (skip re-uploads)
-python3 - "$IDS_FILE" > "$MAPPING_FILE" <<'PY'
+/usr/bin/python3 - "$IDS_FILE" > "$MAPPING_FILE" <<'PY'
 import re, sys
 text = open(sys.argv[1]).read()
 for name, value in re.findall(r"(\w+) = (\d+),", text):
@@ -54,7 +54,7 @@ for file in src/sound/*.ogg; do
         -F "request=${request};type=application/json" \
         -F "fileContent=@${file};type=audio/ogg")"
 
-    operation="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("path") or d.get("operationId") or "")' "$response")"
+    operation="$(/usr/bin/python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("path") or d.get("operationId") or "")' "$response")"
     if [[ -z "$operation" ]]; then
         echo "!! upload failed for ${key}: ${response}" >&2
         continue
@@ -64,7 +64,7 @@ for file in src/sound/*.ogg; do
     for _ in $(seq 1 30); do
         sleep 2
         poll="$(curl -sS "https://apis.roblox.com/assets/v1/${operation}" -H "x-api-key: ${ROBLOX_API_KEY}")"
-        asset_id="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print((d.get("response") or {}).get("assetId") or "")' "$poll")"
+        asset_id="$(/usr/bin/python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print((d.get("response") or {}).get("assetId") or "")' "$poll")"
         if [[ -n "$asset_id" ]]; then
             break
         fi
@@ -79,7 +79,7 @@ for file in src/sound/*.ogg; do
 done
 
 # Regenerate SoundIds.luau (every catalog key, uploaded ids filled in)
-python3 - "$MAPPING_FILE" "$IDS_FILE" <<'PY'
+/usr/bin/python3 - "$MAPPING_FILE" "$IDS_FILE" <<'PY'
 import re, sys
 mapping = {}
 for line in open(sys.argv[1]):
