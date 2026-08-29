@@ -235,29 +235,59 @@ end
 
 local treeSpots: { Vector3 } = {}
 
+-- Keep decor out of the no-build rectangles (base footprints AND claim zones
+-- — the claim square sits in front of the base, beyond the radial clearance)
+local DECOR_EXCLUSION_MARGIN = 5
+
+local function isSpotBlocked(position: Vector3, spacing: number?): boolean
+    for _, baseCFrame in BaseLayout.GetCFrames() do
+        if (position - baseCFrame.Position).Magnitude < Config.MAP.BaseClearance then
+            return true
+        end
+    end
+    for _, hole in exclusions do
+        if
+            position.X > hole.minX - DECOR_EXCLUSION_MARGIN
+            and position.X < hole.maxX + DECOR_EXCLUSION_MARGIN
+            and position.Z > hole.minZ - DECOR_EXCLUSION_MARGIN
+            and position.Z < hole.maxZ + DECOR_EXCLUSION_MARGIN
+        then
+            return true
+        end
+    end
+    if spacing ~= nil then
+        for _, other in treeSpots do
+            if (position - other).Magnitude < spacing then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local function pickSpot(rng: Random, spacing: number?): Vector3?
-    local baseCFrames = BaseLayout.GetCFrames()
     for _ = 1, 25 do
         local angle = rng:NextNumber(0, 2 * math.pi)
         local radius = rng:NextNumber(Config.MAP.InnerRadius, Config.MAP.OuterRadius)
         local position = Vector3.new(math.cos(angle) * radius, 0.6, math.sin(angle) * radius)
+        if not isSpotBlocked(position, spacing) then
+            return position
+        end
+    end
+    return nil
+end
 
-        local blocked = false
-        for _, baseCFrame in baseCFrames do
-            if (position - baseCFrame.Position).Magnitude < Config.MAP.BaseClearance then
-                blocked = true
-                break
-            end
-        end
-        if not blocked and spacing ~= nil then
-            for _, other in treeSpots do
-                if (position - other).Magnitude < spacing then
-                    blocked = true
-                    break
-                end
-            end
-        end
-        if not blocked then
+-- A spot hugging a random tree: undergrowth naturally clusters at trunks
+local function pickSpotNearTree(rng: Random): Vector3?
+    if #treeSpots == 0 then
+        return nil
+    end
+    for _ = 1, 10 do
+        local anchor = treeSpots[rng:NextInteger(1, #treeSpots)]
+        local angle = rng:NextNumber(0, 2 * math.pi)
+        local distance = rng:NextNumber(4.5, 9)
+        local position = anchor + Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance)
+        if not isSpotBlocked(position, nil) then
             return position
         end
     end
@@ -648,15 +678,17 @@ function MapService.Init()
     -- Undergrowth sits ON the keycap surface (trees are sunk into it, but a
     -- mushroom planted at slab height would vanish inside a cap)
     local groundY = Config.MAP.KEYFLOOR.CapTopY
-    local undergrowth: { { count: number, build: (Random, Vector3, Instance) -> () } } = {
-        { count = Config.MAP.BushCount, build = buildBush },
-        { count = Config.MAP.LogCount, build = buildLog },
-        { count = Config.MAP.StumpCount, build = buildStump },
-        { count = Config.MAP.MushroomCount, build = buildMushrooms },
+    -- Bushes and mushrooms mostly cluster at tree trunks; logs and stumps
+    -- scatter anywhere (a felled tree lies where it fell)
+    local undergrowth: { { count: number, nearTrees: number, build: (Random, Vector3, Instance) -> () } } = {
+        { count = Config.MAP.BushCount, nearTrees = 0.6, build = buildBush },
+        { count = Config.MAP.LogCount, nearTrees = 0, build = buildLog },
+        { count = Config.MAP.StumpCount, nearTrees = 0, build = buildStump },
+        { count = Config.MAP.MushroomCount, nearTrees = 0.7, build = buildMushrooms },
     }
     for _, kind in undergrowth do
         for _ = 1, kind.count do
-            local spot = pickSpot(rng, nil)
+            local spot = if rng:NextNumber() < kind.nearTrees then pickSpotNearTree(rng) else pickSpot(rng, nil)
             if spot ~= nil then
                 kind.build(rng, Vector3.new(spot.X, groundY, spot.Z), forest)
             end
