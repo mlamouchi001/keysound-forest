@@ -112,11 +112,12 @@ local function buildCarriedPart(keyDef: Types.KeyDef, instanceId: string, root: 
     capWeld.Parent = cap
     addLetterGui(cap, letter, rarity.color)
 
-    part.CFrame = root.CFrame * CFrame.new(0, 4.4, 0)
+    -- Rests right on the raised hands, just above the head (Brookhaven-style)
+    part.CFrame = root.CFrame * CFrame.new(0, 3.6, 0)
     local weld = Instance.new("Weld")
     weld.Part0 = root
     weld.Part1 = part
-    weld.C0 = CFrame.new(0, 4.4, 0)
+    weld.C0 = CFrame.new(0, 3.6, 0)
     weld.Parent = part
 
     return part
@@ -129,24 +130,26 @@ local function raiseArms(character: Model): { ArmJoint }
     local humanoid = character:FindFirstChildOfClass("Humanoid")
 
     local specs: { { parent: Instance?, motorName: string, rotation: CFrame } }
+    -- Straight-up vertical arms with a slight inward pinch, so the hands meet
+    -- under the carried key (Brookhaven carry reference)
     if humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15 then
         specs = {
             {
                 parent = character:FindFirstChild("RightUpperArm"),
                 motorName = "RightShoulder",
-                rotation = CFrame.Angles(math.rad(170), 0, math.rad(-8)),
+                rotation = CFrame.Angles(math.rad(176), 0, math.rad(-14)),
             },
             {
                 parent = character:FindFirstChild("LeftUpperArm"),
                 motorName = "LeftShoulder",
-                rotation = CFrame.Angles(math.rad(170), 0, math.rad(8)),
+                rotation = CFrame.Angles(math.rad(176), 0, math.rad(14)),
             },
         }
     else
         local torso = character:FindFirstChild("Torso")
         specs = {
-            { parent = torso, motorName = "Right Shoulder", rotation = CFrame.Angles(0, 0, math.rad(170)) },
-            { parent = torso, motorName = "Left Shoulder", rotation = CFrame.Angles(0, 0, math.rad(-170)) },
+            { parent = torso, motorName = "Right Shoulder", rotation = CFrame.Angles(0, math.rad(-8), math.rad(176)) },
+            { parent = torso, motorName = "Left Shoulder", rotation = CFrame.Angles(0, math.rad(8), math.rad(-176)) },
         }
     end
 
