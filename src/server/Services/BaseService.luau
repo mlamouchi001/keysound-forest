@@ -37,8 +37,6 @@ export type BaseState = {
     depositPad: Part,
     claimSensor: Part,
     claimOutline: { Part },
-    barrierLever: Part,
-    soundStation: Part,
     slotsFolder: Folder,
     walls: { Part },
     lasers: { Part },
@@ -254,29 +252,6 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     claimSensor.CFrame = cframe * zoneCenter * CFrame.new(0, Config.MAP.KEYFLOOR.CapTopY + 2.5, 0)
     claimSensor.Parent = model
 
-    -- Red LOCK disc on the floor of the central walkway: the owner steps on it
-    -- (or presses E) to slam the barrier shut behind an intruder
-    local barrierLever = Instance.new("Part")
-    barrierLever.Name = "BarrierLever"
-    barrierLever.Shape = Enum.PartType.Cylinder
-    barrierLever.Size = Vector3.new(0.4, 7, 7)
-    barrierLever.Color = Color3.fromRGB(230, 50, 50)
-    barrierLever.Material = Enum.Material.Neon
-    barrierLever.Anchored = true
-    barrierLever.CanCollide = false
-    barrierLever.CFrame = cframe * CFrame.new(0, floorTop + 0.2, -8) * CFrame.Angles(0, 0, math.pi / 2)
-    barrierLever.Parent = model
-
-    -- Jukebox: cycles the owner's equipped walking sound through their keys
-    local soundStation = Instance.new("Part")
-    soundStation.Name = "SoundStation"
-    soundStation.Size = Vector3.new(3, 3, 3)
-    soundStation.Color = Color3.fromRGB(80, 120, 220)
-    soundStation.Material = Enum.Material.Neon
-    soundStation.Anchored = true
-    soundStation.CFrame = cframe * CFrame.new(-10, floorTop + 1.5, halfZ - 8)
-    soundStation.Parent = model
-
     -- FUSE MACHINE: a detailed alchemy rig. The main pot keeps the name
     -- "Cauldron" for CauldronService's nearest-machine lookup; pulling the
     -- lever opens the fusion menu on the player's client (CauldronUI).
@@ -456,8 +431,6 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     fusePrompt.Parent = fuseLever
 
     makeSign(depositPad, "💰 DEPOSIT", Color3.fromRGB(120, 230, 150))
-    makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
-    makeSign(soundStation, "🎵 SOUND", Color3.fromRGB(140, 180, 255))
 
     local slotsFolder = Instance.new("Folder")
     slotsFolder.Name = "Slots"
@@ -471,8 +444,6 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         depositPad = depositPad,
         claimSensor = claimSensor,
         claimOutline = claimOutline,
-        barrierLever = barrierLever,
-        soundStation = soundStation,
         slotsFolder = slotsFolder,
         walls = { barrierDoor },
         lasers = lasers,
@@ -915,49 +886,6 @@ local function onClaimTouched(base: BaseState, player: Player)
 end
 
 --------------------------------------------------------------------------------
--- Sound station: cycle the equipped walking sound through the stored keys.
--- Owner only; SoundFloorService's reconcile loop replicates the change.
---------------------------------------------------------------------------------
-
-local function onSoundStationTriggered(base: BaseState, player: Player)
-    if base.owner ~= player then
-        notify(player, "Error", "This is not your base!")
-        return
-    end
-    local data = DataService.GetData(player)
-    if data == nil then
-        return
-    end
-
-    local keys: { Types.KeyInstance } = {}
-    for _, keyInstance in data.Keys do
-        table.insert(keys, keyInstance)
-    end
-    if #keys == 0 then
-        notify(player, "Info", "Bank a key first to equip its sound!")
-        return
-    end
-    table.sort(keys, function(a, b)
-        return a.obtainedAt < b.obtainedAt
-    end)
-
-    local currentIndex = 0
-    for index, keyInstance in keys do
-        if keyInstance.instanceId == data.EquippedInstanceId then
-            currentIndex = index
-            break
-        end
-    end
-    local nextKey = keys[currentIndex % #keys + 1]
-    data.EquippedInstanceId = nextKey.instanceId
-    DataService.Replicate(player)
-
-    local keyDef = Config.SOUNDS[nextKey.keyId]
-    local keyName = if keyDef then keyDef.name else nextKey.keyId
-    notify(player, "Success", `Now walking on: {keyName} 🎵`)
-end
-
---------------------------------------------------------------------------------
 -- Assignment
 --------------------------------------------------------------------------------
 
@@ -1066,45 +994,34 @@ function BaseService.Init()
             end
         end)
 
-        local leverPrompt = Instance.new("ProximityPrompt")
-        leverPrompt.ActionText = "Lock base"
-        leverPrompt.ObjectText = "Lock"
-        leverPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-        leverPrompt.RequiresLineOfSight = false
-        leverPrompt.Parent = base.barrierLever
-        leverPrompt.Triggered:Connect(function(player: Player)
-            -- Owner-only; full validation (cooldown, already closed) inside
-            if base.owner == player then
-                tryCloseBarrier(player)
-            end
-        end)
-        -- Stepping on the red floor disc also locks (owner only, debounced)
-        local lastTouch = 0
-        base.barrierLever.Touched:Connect(function(hit: BasePart)
+        -- AUTOMATIC barrier: when an INTRUDER crosses the gate while it is
+        -- open, it slams shut behind them — they are trapped inside with the
+        -- lasers until it reopens. No buttons needed.
+        local lastSlam = 0
+        base.walls[1].Touched:Connect(function(hit: BasePart)
             local now = os.clock()
-            if now - lastTouch < 1 then
+            if now - lastSlam < 2 then
+                return
+            end
+            local owner = base.owner
+            if owner == nil then
                 return
             end
             local character = hit.Parent
-            local player = if character then Players:GetPlayerFromCharacter(character) else nil
-            if player ~= nil and base.owner == player then
-                lastTouch = now
-                tryCloseBarrier(player)
+            local intruder = if character then Players:GetPlayerFromCharacter(character) else nil
+            if intruder == nil or intruder == owner then
+                return
             end
-        end)
-
-        local soundPrompt = Instance.new("ProximityPrompt")
-        soundPrompt.ActionText = "Change sound"
-        soundPrompt.ObjectText = "Jukebox"
-        soundPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-        soundPrompt.RequiresLineOfSight = false
-        soundPrompt.Parent = base.soundStation
-        soundPrompt.Triggered:Connect(function(player: Player)
-            onSoundStationTriggered(base, player)
+            if BaseService.IsBarrierClosed(base) then
+                return
+            end
+            lastSlam = now
+            tryCloseBarrier(owner)
+            notify(intruder, "Theft", "La barrière s'est refermée derrière toi ! 😈")
         end)
     end
 
-    -- CloseBarrier(): no payload. Same validation path as the lever.
+    -- CloseBarrier(): no payload. Kept for a possible future manual trigger.
     Remotes.CloseBarrier.OnServerEvent:Connect(tryCloseBarrier)
 
     DataService.OnProfileLoaded(function(player, data)
