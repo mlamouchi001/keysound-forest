@@ -35,10 +35,11 @@ local RunService = game:GetService("RunService")
 -- BuyRebirthItem(itemId: string)
 --   Server validates: string type, itemId exists in Config, rebirth tier reached,
 --   not already owned, coins sufficient. Deduction is server-side only.
--- FuseRecipe(recipeId: string, inputInstanceIds: {string})
---   Server validates: types, recipeId exists, rebirth tier reached, every
---   instanceId owned by caller and matching the recipe rarities. Inputs are
---   removed atomically BEFORE the output is created (same synchronous mutation).
+-- FuseRecipe(inputInstanceIds: {string})
+--   Free-form fusion: 2-5 stored keys. Server validates: types, count bounds,
+--   every instanceId owned by the caller, distance to a machine; the output
+--   rarity is computed SERVER-side from the combined value + rebirth cap.
+--   Inputs are removed atomically BEFORE the output is created.
 -- DoRebirth()
 --   Server validates: coins >= current rebirth cost. Resets coins, increments
 --   rebirth, unlocks tier recipes.

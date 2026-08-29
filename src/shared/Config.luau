@@ -9,7 +9,6 @@ type RarityName = Types.RarityName
 type RarityDef = Types.RarityDef
 type KeyDef = Types.KeyDef
 type RebirthItemDef = Types.RebirthItemDef
-type RecipeDef = Types.RecipeDef
 type ProductDef = Types.ProductDef
 
 -- Replace with real Developer Product ids from the Creator Dashboard (see TODO.md)
@@ -315,42 +314,31 @@ Config.SNIPER = {
 }
 
 --------------------------------------------------------------------------------
--- Cauldron recipes (unlocked by rebirth tier)
+-- FREE-FORM fusion: put ANY 2-5 keys in the machine; their combined value
+-- decides what comes out (roughly: 3 keys of a rarity ≈ the next rarity, a
+-- random key of that tier). The best reachable tier grows with rebirths.
 --------------------------------------------------------------------------------
-Config.RECIPES = {
-    {
-        id = "recipe_chocolat",
-        name = "Fusion Chocolat",
-        requiredRebirth = 1,
-        inputRarities = { "Common", "Common", "Common" },
-        outputKeyId = "rare_chocolate_snap",
-    },
-    {
-        id = "recipe_slime",
-        name = "Fusion Slime",
-        requiredRebirth = 2,
-        inputRarities = { "Uncommon", "Uncommon", "Rare" },
-        outputKeyId = "epic_slime_squish",
-    },
-    {
-        id = "recipe_kalimba",
-        name = "Fusion Kalimba",
-        requiredRebirth = 3,
-        inputRarities = { "Epic", "Epic", "Mythic" },
-        outputKeyId = "legendary_kalimba",
-    },
-    {
-        id = "recipe_glitch",
-        name = "Fusion Glitch",
-        requiredRebirth = 4,
-        inputRarities = { "Legendary", "Legendary", "Secret" },
-        outputKeyId = "secret_time_glitch",
-    },
-} :: { RecipeDef }
+Config.FUSION = {
+    MinKeys = 2,
+    MaxKeys = 5,
+    ValueBonus = 1.1, -- so 3× same rarity always reaches the next tier
+    BaseMaxOrder = 3, -- rebirth 0 caps the output at Rare…
+    -- …then +1 rarity tier per rebirth, hard-capped at Secret (TheRarest can
+    -- NEVER be fused: it stays globally unique)
+}
 
-Config.RecipeById = {} :: { [string]: RecipeDef }
-for _, recipe in Config.RECIPES do
-    Config.RecipeById[recipe.id] = recipe
+-- Shared client/server rule (client for the live estimate, server as the
+-- authority): returns the output rarity for a given combined input value.
+function Config.GetFusionOutputRarity(totalValue: number, rebirths: number): RarityDef
+    local usable = totalValue * Config.FUSION.ValueBonus
+    local maxOrder = math.min(7, Config.FUSION.BaseMaxOrder + rebirths) -- 7 = Secret
+    local best = Config.RARITIES[1]
+    for _, rarity in Config.RARITIES do
+        if rarity.order <= maxOrder and rarity.basePrice <= usable then
+            best = rarity
+        end
+    end
+    return best
 end
 
 Config.CAULDRON = {

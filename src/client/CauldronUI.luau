@@ -1,8 +1,9 @@
 --!strict
--- Cauldron menu. Lists recipes; "Fuse" auto-picks matching input keys from the
--- inventory (oldest first, never the equipped key when avoidable) and sends the
--- request — the server re-validates everything (tier, ownership, rarities,
--- distance to the cauldron).
+-- FREE-FORM fusion UI. The SCREEN opens this picker: choose ANY 2-5 stored
+-- keys; a live estimate shows what rarity will come out (shared rule in
+-- Config.GetFusionOutputRarity). The GREEN BUTTON loads the picks into the
+-- machine's glass dome, the LEVER runs the fusion. The server re-validates
+-- everything (ownership, count, value, distance).
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -17,70 +18,56 @@ local Types = require(Shared:WaitForChild("Types"))
 
 local ClientState = require(script.Parent:WaitForChild("ClientState"))
 
-local ROW_HEIGHT = 56
+local ROW_HEIGHT = 48
 
 local CauldronUI = {}
 
--- Recipe picked on the SCREEN, keys loaded with the GREEN BUTTON, fusion run
--- with the LEVER
-local selectedRecipeId: string? = nil
+-- Keys picked on the SCREEN, loaded with the GREEN BUTTON, fused with the LEVER
+local selectedIds: { [string]: boolean } = {}
 local ingredientsLoaded = false
 
--- Greedy pick: for each required rarity, take the oldest owned key of that
--- rarity not already picked, preferring non-equipped keys.
-local function pickInputs(snapshot: Types.ProfileSnapshot, recipe: Types.RecipeDef): { string }?
-    local picked: { [string]: boolean } = {}
-    local result: { string } = {}
-    for _, rarityName in recipe.inputRarities do
-        local found: string? = nil
-        for _, preferNonEquipped in { true, false } do
-            for _, keyInstance in snapshot.Keys do
-                local keyDef = Config.SOUNDS[keyInstance.keyId]
-                local isEquipped = snapshot.EquippedInstanceId == keyInstance.instanceId
-                if
-                    keyDef ~= nil
-                    and keyDef.rarity == rarityName
-                    and not picked[keyInstance.instanceId]
-                    and (not preferNonEquipped or not isEquipped)
-                then
-                    found = keyInstance.instanceId
-                    break
-                end
-            end
-            if found ~= nil then
-                break
-            end
-        end
-        if found == nil then
-            return nil
-        end
-        picked[found] = true
-        table.insert(result, found)
+local function selectedList(): { string }
+    local list: { string } = {}
+    for instanceId in selectedIds do
+        table.insert(list, instanceId)
     end
-    return result
+    return list
 end
 
-local function recipeText(recipe: Types.RecipeDef): string
-    local counts: { [string]: number } = {}
-    local order: { string } = {}
-    for _, rarityName in recipe.inputRarities do
-        if counts[rarityName] == nil then
-            table.insert(order, rarityName)
+local function selectedCount(): number
+    return #selectedList()
+end
+
+-- Drop selections that no longer exist in the profile (fused, stolen…)
+local function pruneSelection(snapshot: Types.ProfileSnapshot)
+    local ownedIds: { [string]: boolean } = {}
+    for _, keyInstance in snapshot.Keys do
+        ownedIds[keyInstance.instanceId] = true
+    end
+    for instanceId in selectedIds do
+        if not ownedIds[instanceId] then
+            selectedIds[instanceId] = nil
+            ingredientsLoaded = false
         end
-        counts[rarityName] = (counts[rarityName] or 0) + 1
     end
-    local parts: { string } = {}
-    for _, rarityName in order do
-        table.insert(parts, `{counts[rarityName]}× {rarityName}`)
+end
+
+local function selectionValue(snapshot: Types.ProfileSnapshot): number
+    local total = 0
+    for _, keyInstance in snapshot.Keys do
+        if selectedIds[keyInstance.instanceId] then
+            local keyDef = Config.SOUNDS[keyInstance.keyId]
+            if keyDef ~= nil then
+                total += Config.RarityByName[keyDef.rarity].basePrice
+            end
+        end
     end
-    local output = Config.SOUNDS[recipe.outputKeyId]
-    return `{table.concat(parts, " + ")} → {output.name}`
+    return total
 end
 
 --------------------------------------------------------------------------------
--- Dome preview: the selected recipe's ingredient keys float inside the glass
--- dome ("bocal") on top of MY base's fuse machine, slowly orbiting. Purely
--- client-local rendering.
+-- Dome preview: the loaded keys float inside the glass dome on top of MY
+-- base's fuse machine, slowly orbiting. Purely client-local rendering.
 --------------------------------------------------------------------------------
 
 local domeKeys: { BasePart } = {}
@@ -116,24 +103,19 @@ end
 
 local function updateDome(snapshot: Types.ProfileSnapshot)
     clearDome()
-    local recipe = if selectedRecipeId then Config.RecipeById[selectedRecipeId :: string] else nil
-    if recipe == nil then
+    if not ingredientsLoaded then
         return
     end
-    local inputs = pickInputs(snapshot, recipe)
     local dome = findMyDome()
-    if inputs == nil or dome == nil then
+    if dome == nil then
         return
     end
 
-    local keysById: { [string]: Types.KeyInstance } = {}
     for _, keyInstance in snapshot.Keys do
-        keysById[keyInstance.instanceId] = keyInstance
-    end
-
-    for _, instanceId in inputs do
-        local keyInstance = keysById[instanceId]
-        local keyDef = if keyInstance then Config.SOUNDS[keyInstance.keyId] else nil
+        if not selectedIds[keyInstance.instanceId] then
+            continue
+        end
+        local keyDef = Config.SOUNDS[keyInstance.keyId]
         if keyDef == nil then
             continue
         end
@@ -186,9 +168,11 @@ local function updateDome(snapshot: Types.ProfileSnapshot)
     end)
 end
 
--- No toggle button: the panel opens by interacting with any cauldron in the
--- world (the central one or the one inside each base).
-local function makeUi(): (Frame, ScrollingFrame)
+--------------------------------------------------------------------------------
+-- UI
+--------------------------------------------------------------------------------
+
+local function makeUi(): (Frame, ScrollingFrame, TextLabel)
     local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
     local screenGui = Instance.new("ScreenGui")
@@ -197,7 +181,7 @@ local function makeUi(): (Frame, ScrollingFrame)
     screenGui.Parent = playerGui
 
     local panel = Instance.new("Frame")
-    panel.Size = UDim2.new(0, 380, 0.55, 0)
+    panel.Size = UDim2.new(0, 380, 0.6, 0)
     panel.Position = UDim2.fromScale(0.5, 0.5)
     panel.AnchorPoint = Vector2.new(0.5, 0.5)
     panel.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
@@ -209,9 +193,9 @@ local function makeUi(): (Frame, ScrollingFrame)
     panel.Parent = screenGui
 
     local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -48, 0, 40)
+    title.Size = UDim2.new(1, -48, 0, 36)
     title.BackgroundTransparency = 1
-    title.Text = "⚗️ Chaudron"
+    title.Text = `⚗️ Mets {Config.FUSION.MinKeys} à {Config.FUSION.MaxKeys} touches`
     title.TextScaled = true
     title.Font = Enum.Font.GothamBold
     title.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -233,8 +217,22 @@ local function makeUi(): (Frame, ScrollingFrame)
     end)
     closeButton.Parent = panel
 
+    -- Live estimate of the output
+    local estimate = Instance.new("TextLabel")
+    estimate.Size = UDim2.new(1, -16, 0, 34)
+    estimate.Position = UDim2.new(0, 8, 1, -40)
+    estimate.BackgroundColor3 = Color3.fromRGB(45, 40, 60)
+    estimate.TextScaled = true
+    estimate.Font = Enum.Font.GothamBold
+    estimate.TextColor3 = Color3.fromRGB(220, 220, 230)
+    estimate.Text = ""
+    local estimateCorner = Instance.new("UICorner")
+    estimateCorner.CornerRadius = UDim.new(0, 8)
+    estimateCorner.Parent = estimate
+    estimate.Parent = panel
+
     local list = Instance.new("ScrollingFrame")
-    list.Size = UDim2.new(1, -8, 1, -48)
+    list.Size = UDim2.new(1, -8, 1, -92)
     list.Position = UDim2.fromOffset(4, 44)
     list.BackgroundTransparency = 1
     list.ScrollBarThickness = 6
@@ -247,139 +245,129 @@ local function makeUi(): (Frame, ScrollingFrame)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Parent = list
 
-    return panel, list
+    return panel, list, estimate
 end
 
-local function rebuild(list: ScrollingFrame, snapshot: Types.ProfileSnapshot)
+local rebuild: (list: ScrollingFrame, estimate: TextLabel, snapshot: Types.ProfileSnapshot) -> ()
+
+rebuild = function(list: ScrollingFrame, estimate: TextLabel, snapshot: Types.ProfileSnapshot)
+    pruneSelection(snapshot)
     for _, child in list:GetChildren() do
         if child:IsA("Frame") then
             child:Destroy()
         end
     end
 
-    for order, recipe in Config.RECIPES do
-        local isLocked = snapshot.Rebirths < recipe.requiredRebirth
-        local inputs = if isLocked then nil else pickInputs(snapshot, recipe)
+    for order, keyInstance in snapshot.Keys do
+        local keyDef = Config.SOUNDS[keyInstance.keyId]
+        if keyDef == nil then
+            continue
+        end
+        local rarity = Config.RarityByName[keyDef.rarity]
+        local isSelected = selectedIds[keyInstance.instanceId] == true
 
         local row = Instance.new("Frame")
         row.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
-        row.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+        row.BackgroundColor3 = if isSelected then Color3.fromRGB(80, 55, 105) else Color3.fromRGB(45, 45, 55)
         row.LayoutOrder = order
         local rowCorner = Instance.new("UICorner")
         rowCorner.CornerRadius = UDim.new(0, 8)
         rowCorner.Parent = row
 
+        local swatch = Instance.new("Frame")
+        swatch.Size = UDim2.fromOffset(10, ROW_HEIGHT - 12)
+        swatch.Position = UDim2.fromOffset(6, 6)
+        swatch.BackgroundColor3 = rarity.color
+        swatch.BorderSizePixel = 0
+        swatch.Parent = row
+
         local label = Instance.new("TextLabel")
-        label.Size = UDim2.new(1, -100, 1, 0)
-        label.Position = UDim2.fromOffset(10, 0)
+        label.Size = UDim2.new(1, -110, 1, 0)
+        label.Position = UDim2.fromOffset(24, 0)
         label.BackgroundTransparency = 1
         label.TextXAlignment = Enum.TextXAlignment.Left
         label.TextScaled = true
         label.Font = Enum.Font.Gotham
-        label.TextColor3 = if isLocked then Color3.fromRGB(140, 140, 150) else Color3.fromRGB(235, 235, 235)
-        label.Text = `{recipe.name}\n{recipeText(recipe)}`
+        label.TextColor3 = Color3.fromRGB(235, 235, 235)
+        label.Text = `{keyDef.name} [{keyDef.rarity}]{if keyInstance.letter then ` · {keyInstance.letter}` else ""}`
         label.Parent = row
 
-        local fuseButton = Instance.new("TextButton")
-        fuseButton.Size = UDim2.fromOffset(80, ROW_HEIGHT - 12)
-        fuseButton.Position = UDim2.new(1, -88, 0, 6)
-        fuseButton.TextScaled = true
-        fuseButton.Font = Enum.Font.GothamBold
-        fuseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        local pickButton = Instance.new("TextButton")
+        pickButton.Size = UDim2.fromOffset(76, ROW_HEIGHT - 12)
+        pickButton.Position = UDim2.new(1, -82, 0, 6)
+        pickButton.TextScaled = true
+        pickButton.Font = Enum.Font.GothamBold
+        pickButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        pickButton.Text = if isSelected then "✓" else "＋"
+        pickButton.BackgroundColor3 = if isSelected then Color3.fromRGB(90, 200, 120) else Color3.fromRGB(70, 70, 90)
         local buttonCorner = Instance.new("UICorner")
         buttonCorner.CornerRadius = UDim.new(0, 8)
-        buttonCorner.Parent = fuseButton
-
-        local isSelected = selectedRecipeId == recipe.id
-        if isSelected then
-            row.BackgroundColor3 = Color3.fromRGB(80, 55, 105)
-        end
-
-        if isLocked then
-            fuseButton.Text = `♻ {recipe.requiredRebirth}`
-            fuseButton.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
-            fuseButton.Active = false
-            fuseButton.AutoButtonColor = false
-        elseif inputs == nil then
-            fuseButton.Text = "Manque"
-            fuseButton.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
-            fuseButton.Active = false
-            fuseButton.AutoButtonColor = false
-        else
-            -- Selecting on the SCREEN; the LEVER runs the fusion
-            fuseButton.Text = if isSelected then "✓ Choisi" else "Choisir"
-            fuseButton.BackgroundColor3 = if isSelected
-                then Color3.fromRGB(90, 200, 120)
-                else Color3.fromRGB(170, 80, 230)
-            fuseButton.Activated:Connect(function()
-                selectedRecipeId = if isSelected then nil else recipe.id
-                ingredientsLoaded = false -- new choice: the dome must be reloaded
-                rebuild(list, snapshot)
-            end)
-        end
-        fuseButton.Parent = row
+        buttonCorner.Parent = pickButton
+        pickButton.Activated:Connect(function()
+            if isSelected then
+                selectedIds[keyInstance.instanceId] = nil
+            elseif selectedCount() < Config.FUSION.MaxKeys then
+                selectedIds[keyInstance.instanceId] = true
+            end
+            ingredientsLoaded = false -- new mix: the dome must be reloaded
+            rebuild(list, estimate, snapshot)
+        end)
+        pickButton.Parent = row
 
         row.Parent = list
     end
 
-    -- The dome shows the keys only once they have been LOADED (green button)
-    if ingredientsLoaded then
-        updateDome(snapshot)
+    -- Estimate footer
+    local count = selectedCount()
+    if count < Config.FUSION.MinKeys then
+        estimate.Text = `Choisis encore {Config.FUSION.MinKeys - count} touche(s)…`
+        estimate.TextColor3 = Color3.fromRGB(180, 180, 190)
     else
-        clearDome()
+        local outputRarity = Config.GetFusionOutputRarity(selectionValue(snapshot), snapshot.Rebirths)
+        estimate.Text = `{count} touches → sortie {outputRarity.name} · bouton vert puis levier !`
+        estimate.TextColor3 = outputRarity.color
     end
+
+    updateDome(snapshot)
 end
 
 function CauldronUI.Start()
-    local panel, list = makeUi()
+    local panel, list, estimate = makeUi()
     if ClientState.Snapshot ~= nil then
-        rebuild(list, ClientState.Snapshot :: Types.ProfileSnapshot)
+        rebuild(list, estimate, ClientState.Snapshot :: Types.ProfileSnapshot)
     end
     ClientState.Changed:Connect(function(snapshot: Types.ProfileSnapshot)
-        rebuild(list, snapshot)
+        rebuild(list, estimate, snapshot)
     end)
 
     ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
         if player ~= Players.LocalPlayer then
             return
         end
-        -- SCREEN: browse and pick a recipe
+        -- SCREEN: open the key picker
         if prompt.ObjectText == "Cauldron" then
             panel.Visible = true
             return
         end
-        -- GREEN BUTTON: load the chosen recipe's keys into the dome
+        -- GREEN BUTTON: load the picked keys into the dome
         if prompt.ObjectText == "CauldronLoad" then
             local snapshot = ClientState.Snapshot
-            local recipe = if selectedRecipeId then Config.RecipeById[selectedRecipeId :: string] else nil
-            if recipe == nil or snapshot == nil then
-                panel.Visible = true -- pick a recipe on the screen first
-                return
-            end
-            if pickInputs(snapshot :: Types.ProfileSnapshot, recipe) == nil then
-                panel.Visible = true -- missing ingredients: show what's needed
+            if snapshot == nil or selectedCount() < Config.FUSION.MinKeys then
+                panel.Visible = true -- pick keys on the screen first
                 return
             end
             ingredientsLoaded = true
             updateDome(snapshot :: Types.ProfileSnapshot)
             return
         end
-        -- LEVER: run the loaded recipe (server re-validates everything)
+        -- LEVER: run the fusion (server re-validates everything)
         if prompt.ObjectText == "CauldronLever" then
-            local snapshot = ClientState.Snapshot
-            local recipe = if selectedRecipeId then Config.RecipeById[selectedRecipeId :: string] else nil
-            if recipe == nil or snapshot == nil or not ingredientsLoaded then
-                panel.Visible = true -- choose on the screen, then load, then pull
+            if not ingredientsLoaded or selectedCount() < Config.FUSION.MinKeys then
+                panel.Visible = true -- load the dome first
                 return
             end
-            local inputs = pickInputs(snapshot :: Types.ProfileSnapshot, recipe)
-            if inputs == nil then
-                ingredientsLoaded = false
-                clearDome()
-                panel.Visible = true -- ingredients vanished (stolen?): re-check
-                return
-            end
-            Remotes.FuseRecipe:FireServer(recipe.id, inputs)
+            Remotes.FuseRecipe:FireServer(selectedList())
+            selectedIds = {}
             ingredientsLoaded = false
             clearDome() -- the brew swallows the keys; podium updates follow
         end

@@ -32,9 +32,11 @@ end
 -- What the next rebirth tier unlocks (recipes + shop items)
 local function nextUnlocksText(nextRebirth: number): string
     local unlocks: { string } = {}
-    for _, recipe in Config.RECIPES do
-        if recipe.requiredRebirth == nextRebirth then
-            table.insert(unlocks, `⚗️ {recipe.name}`)
+    -- The fusion output cap climbs one rarity tier per rebirth
+    local fusionOrder = math.min(7, Config.FUSION.BaseMaxOrder + nextRebirth)
+    for _, rarity in Config.RARITIES do
+        if rarity.order == fusionOrder then
+            table.insert(unlocks, `⚗️ Fusion max : {rarity.name}`)
         end
     end
     for _, itemDef in Config.REBIRTH_ITEMS do
