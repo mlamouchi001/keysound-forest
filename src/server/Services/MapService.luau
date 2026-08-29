@@ -429,70 +429,53 @@ local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance, 
     local trunkWidth = height * rng:NextNumber(0.08, 0.11)
     local crownBase = buildTrunk(rng, position, height * 0.85, trunkWidth, TRUNK_COLOR, TRUNK_COLOR_DARK, parent)
 
-    local canopySize = height * rng:NextNumber(0.62, 0.8)
+    local canopySize = height * rng:NextNumber(0.6, 0.75)
     local baseColor = BROADLEAF_COLORS[rng:NextInteger(1, #BROADLEAF_COLORS)]
+    local crownCenter = crownBase + Vector3.new(0, canopySize * 0.3, 0)
 
-    -- Central mass: a big darker heart the branch tufts sit around, so the
-    -- canopy has depth instead of being a wall of one green
-    makeLeafBlob(
-        rng,
-        crownBase + Vector3.new(0, canopySize * 0.28, 0),
-        canopySize,
-        baseColor:Lerp(Color3.new(0, 0, 0), 0.18),
-        parent
-    )
+    -- OVERLAP GUARANTEE: a tuft's center may sit at most 90% of the summed
+    -- worst-case minor semi-axes (0.325 × size, the flattest Y a blob can get)
+    -- away from the heart's center — every tuft is therefore geometrically
+    -- forced to sink into the heart. Nothing can float.
+    local MINOR_SEMI = 0.325
+
+    -- Central mass: a big darker heart every tuft plugs into
+    makeLeafBlob(rng, crownCenter, canopySize, baseColor:Lerp(Color3.new(0, 0, 0), 0.18), parent)
     -- Drooping shade skirt closing the canopy's underside
     makeLeafBlob(
         rng,
-        crownBase + Vector3.new(0, canopySize * 0.02, 0),
+        crownCenter - Vector3.new(0, canopySize * 0.26, 0),
         canopySize * 0.8,
         baseColor:Lerp(Color3.new(0, 0, 0), 0.3),
         parent
     )
 
-    -- Branches fork from just below the crown; each carries a lighter tuft
+    -- Branches run from inside the trunk to the CENTER of their tuft, so the
+    -- wood always plugs into the foliage
     local branchCount = if giant == true then rng:NextInteger(4, 5) else rng:NextInteger(3, 4)
     local branchPhase = rng:NextNumber(0, 2 * math.pi)
     for branch = 1, branchCount do
         local angle = branchPhase + (branch / branchCount) * 2 * math.pi + rng:NextNumber(-0.4, 0.4)
-        local out = Vector3.new(math.cos(angle), rng:NextNumber(0.7, 1.2), math.sin(angle)).Unit
-        local from = crownBase - Vector3.new(0, height * 0.12, 0)
-        local to = from + out * canopySize * rng:NextNumber(0.45, 0.62)
-        local branchWidth = trunkWidth * rng:NextNumber(0.32, 0.45)
-        makeLimb("Branch", from, to, branchWidth, TRUNK_COLOR, parent)
-        makeLeafBlob(
-            rng,
-            to + out * canopySize * 0.12,
-            canopySize * rng:NextNumber(0.5, 0.68),
-            jitterColor(rng, baseColor),
-            parent,
-            true
+        local out = Vector3.new(math.cos(angle), rng:NextNumber(0.15, 0.55), math.sin(angle)).Unit
+        local tuftSize = canopySize * rng:NextNumber(0.55, 0.7)
+        local tuftCenter = crownCenter + out * ((canopySize + tuftSize) * MINOR_SEMI * rng:NextNumber(0.75, 0.9))
+        makeLimb(
+            "Branch",
+            crownBase - Vector3.new(0, height * 0.12, 0),
+            tuftCenter,
+            trunkWidth * rng:NextNumber(0.32, 0.45),
+            TRUNK_COLOR,
+            parent
         )
-        -- Second branching level: each branch forks into 1-2 leafy twigs, so
-        -- the silhouette gets small irregular lobes instead of big lumps
-        for _ = 1, rng:NextInteger(1, 2) do
-            local twigDir = (out + Vector3.new(
-                rng:NextNumber(-0.7, 0.7),
-                rng:NextNumber(0.2, 0.9),
-                rng:NextNumber(-0.7, 0.7)
-            )).Unit
-            local twigEnd = to + twigDir * canopySize * rng:NextNumber(0.28, 0.42)
-            makeLimb("Twig", to, twigEnd, branchWidth * 0.55, TRUNK_COLOR, parent)
-            makeLeafBlob(
-                rng,
-                twigEnd + twigDir * canopySize * 0.06,
-                canopySize * rng:NextNumber(0.32, 0.46),
-                jitterColor(rng, baseColor:Lerp(Color3.new(1, 1, 1), 0.08)),
-                parent
-            )
-        end
+        makeLeafBlob(rng, tuftCenter, tuftSize, jitterColor(rng, baseColor), parent, true)
     end
 
-    -- Sunlit top tuft, one shade lighter
+    -- Sunlit top tuft, one shade lighter, sunk into the heart's crown
+    local topSize = canopySize * rng:NextNumber(0.5, 0.62)
     makeLeafBlob(
         rng,
-        crownBase + Vector3.new(0, canopySize * 0.62, 0),
-        canopySize * rng:NextNumber(0.5, 0.62),
+        crownCenter + Vector3.new(0, (canopySize + topSize) * MINOR_SEMI * 0.85, 0),
+        topSize,
         baseColor:Lerp(Color3.new(1, 1, 1), 0.12),
         parent,
         true
@@ -509,18 +492,22 @@ local function buildConifer(rng: Random, position: Vector3, parent: Instance)
     local layers = rng:NextInteger(8, 9)
     local layerBottom = height * 0.26
     local layerSpan = height * 0.8
+    -- Tier thickness NEVER drops below 1.7× the vertical gap between tiers:
+    -- every tier is forced to overlap its neighbours, none can detach
+    local tierGap = layerSpan / (layers - 1)
     local baseColor = CONIFER_COLORS[rng:NextInteger(1, #CONIFER_COLORS)]
     for layer = 1, layers do
         local t = (layer - 1) / (layers - 1)
         local width = height * 0.52 * (1 - t * 0.85)
-        local sway = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * width * 0.1
+        local thickness = math.max(width * (if layer == 1 then 0.5 else 0.38), tierGap * 1.7)
+        local sway = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * width * 0.05
         makePart({
             Name = "Needles",
             Shape = Enum.PartType.Ball,
             -- The bottom skirt droops: thicker and wider than the upper tiers
-            Size = Vector3.new(width, width * (if layer == 1 then 0.5 else 0.38), width),
+            Size = Vector3.new(width, thickness, width),
             CFrame = CFrame.new(position + sway + Vector3.new(0, layerBottom + layerSpan * t, 0))
-                * CFrame.Angles(rng:NextNumber(-0.09, 0.09), rng:NextNumber(0, math.pi), rng:NextNumber(-0.09, 0.09)),
+                * CFrame.Angles(rng:NextNumber(-0.04, 0.04), rng:NextNumber(0, math.pi), rng:NextNumber(-0.04, 0.04)),
             -- Lower tiers darker (shade), upper tiers lighter (sun)
             Color = jitterColor(rng, baseColor:Lerp(Color3.new(1, 1, 1), t * 0.14)),
             Material = Enum.Material.LeafyGrass,
@@ -558,14 +545,18 @@ local function buildBirch(rng: Random, position: Vector3, parent: Instance)
             parent
         )
     end
-    -- Airy, small paired tufts high on the trunk
-    makeLeafBlob(rng, crownBase + Vector3.new(0, canopySize * 0.2, 0), canopySize, baseColor, parent, true)
+    -- Airy, small paired tufts high on the trunk. Side tufts obey the same
+    -- overlap rule as broadleaves: centers close enough that they must sink
+    -- into the main tuft
+    local mainCenter = crownBase + Vector3.new(0, canopySize * 0.2, 0)
+    makeLeafBlob(rng, mainCenter, canopySize, baseColor, parent, true)
     for _ = 1, 2 do
         local out = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.3, 0.8), rng:NextNumber(-1, 1)).Unit
+        local tuftSize = canopySize * rng:NextNumber(0.5, 0.7)
         makeLeafBlob(
             rng,
-            crownBase + out * canopySize * 0.45,
-            canopySize * rng:NextNumber(0.5, 0.7),
+            mainCenter + out * ((canopySize + tuftSize) * 0.325 * rng:NextNumber(0.7, 0.85)),
+            tuftSize,
             jitterColor(rng, baseColor),
             parent
         )
