@@ -21,9 +21,9 @@ local RunService = game:GetService("RunService")
 --   Voluntarily put the carried key down on the ground at the caller's
 --   SERVER-side position. Validates: actually carrying, per-player cooldown.
 -- EquipMemeSound(trackId: string | nil)
---   Set the caller's WALKING sound to a TikTok/meme track (nil reverts to the
+--   Set the caller's WALKING sound to a troll/meme track (nil reverts to the
 --   equipped key's sound). Validates: type, track exists, caller owns the
---   "tiktok_steps" game pass. Replicated as the "MemeTrack" character
+--   "troll_steps" game pass. Replicated as the "MemeTrack" character
 --   attribute; every client renders the footsteps locally.
 -- SniperShot(targetUserId: number)
 --   Long-range hit. Server validates: number type, caller owns the "sniper"

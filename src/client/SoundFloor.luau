@@ -121,7 +121,7 @@ local function watchCharacter(character: Model)
             lastTile = hit :: BasePart
             pressTile(hit :: BasePart)
 
-            -- "Pas TikTok" pass: a chosen meme track overrides the key sound
+            -- "Pas Troll" pass: a chosen meme track overrides the key sound
             local memeTrackId = character:GetAttribute("MemeTrack")
             local memeTrack = if typeof(memeTrackId) == "string" then Config.MemeTrackById[memeTrackId] else nil
             if memeTrack ~= nil then

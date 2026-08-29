@@ -441,9 +441,9 @@ Config.GAMEPASSES = {
         FreeForTesting = true,
     },
     {
-        id = "tiktok_steps",
-        name = "Pas TikTok",
-        description = "Tes pas jouent des sons TikTok que tout le monde entend 📱",
+        id = "troll_steps",
+        name = "Pas Troll",
+        description = "Tes pas jouent des sons trolls que tout le monde entend 🧌",
         gamePassId = 0,
         FreeForTesting = true,
     },
@@ -461,7 +461,7 @@ Config.FREEZE_SLAP = {
     Duration = 4, -- seconds the victim stays frozen
 }
 
--- TikTok-style WALKING sounds ("Pas TikTok" game pass): the owner equips one
+-- Troll-style WALKING sounds ("Pas Troll" game pass): the owner equips one
 -- and their footsteps on the keyboard play it instead of their key's sound —
 -- heard by everyone. assetId = 0 → the built-in fallback plays instead;
 -- upload licensed meme sounds and paste their ids (TODO.md — careful with

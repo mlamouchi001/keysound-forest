@@ -1,6 +1,6 @@
 --!strict
--- "Pas TikTok" picker: choose the meme sound your FOOTSTEPS play (heard by
--- everyone) — requires the "tiktok_steps" game pass, validated server-side.
+-- "Pas Troll" picker: choose the meme sound your FOOTSTEPS play (heard by
+-- everyone) — requires the "troll_steps" game pass, validated server-side.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,7 +22,7 @@ function MemeSoundsUI.Start()
     local toggle = Instance.new("TextButton")
     toggle.Size = UDim2.fromOffset(100, 56)
     toggle.Position = UDim2.new(0, 12, 0.28, 128)
-    toggle.Text = "📱 TikTok"
+    toggle.Text = "🧌 Troll"
     toggle.TextScaled = true
     toggle.Font = Enum.Font.GothamBold
     toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -46,7 +46,7 @@ function MemeSoundsUI.Start()
     local title = Instance.new("TextLabel")
     title.Size = UDim2.new(1, 0, 0, 40)
     title.BackgroundTransparency = 1
-    title.Text = "📱 Sons de pas TikTok"
+    title.Text = "🧌 Sons de pas Troll"
     title.TextScaled = true
     title.TextWrapped = true
     title.Font = Enum.Font.GothamBlack

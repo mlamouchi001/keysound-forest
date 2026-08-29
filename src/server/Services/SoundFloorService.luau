@@ -13,7 +13,7 @@ local DataService = require(script.Parent.DataService)
 local MonetizationService = require(script.Parent.MonetizationService)
 
 local ATTRIBUTE_NAME = "EquippedKeyId"
-local MEME_ATTRIBUTE = "MemeTrack" -- TikTok walking sound ("tiktok_steps" pass)
+local MEME_ATTRIBUTE = "MemeTrack" -- Troll walking sound ("troll_steps" pass)
 local APPLY_TICK_SECONDS = 0.5
 local MAX_INSTANCE_ID_LENGTH = 64
 
@@ -65,7 +65,7 @@ local function applyEquippedAttributes()
             character:SetAttribute(ATTRIBUTE_NAME, keyId)
         end
 
-        -- TikTok walking sound overrides the key sound while chosen
+        -- Troll walking sound overrides the key sound while chosen
         local memeTrack = memeChoice[player.UserId]
         if character:GetAttribute(MEME_ATTRIBUTE) ~= memeTrack then
             character:SetAttribute(MEME_ATTRIBUTE, memeTrack)
@@ -74,11 +74,11 @@ local function applyEquippedAttributes()
 end
 
 -- EquipMemeSound(trackId: string | nil). nil reverts to the key sound.
--- Validates: type, track exists, caller owns the "tiktok_steps" game pass.
+-- Validates: type, track exists, caller owns the "troll_steps" game pass.
 local function onEquipMemeSound(player: Player, trackId: unknown)
     if trackId == nil then
         memeChoice[player.UserId] = nil
-        Remotes.Notify:FireClient(player, { kind = "Info", message = "Pas TikTok désactivés." })
+        Remotes.Notify:FireClient(player, { kind = "Info", message = "Pas Troll désactivés." })
         return
     end
     if typeof(trackId) ~= "string" then
@@ -88,8 +88,8 @@ local function onEquipMemeSound(player: Player, trackId: unknown)
     if track == nil then
         return
     end
-    if not MonetizationService.OwnsPass(player, "tiktok_steps") then
-        Remotes.Notify:FireClient(player, { kind = "Error", message = "Pass « Pas TikTok » requis 💎" })
+    if not MonetizationService.OwnsPass(player, "troll_steps") then
+        Remotes.Notify:FireClient(player, { kind = "Error", message = "Pass « Pas Troll » requis 💎" })
         return
     end
     memeChoice[player.UserId] = trackId
