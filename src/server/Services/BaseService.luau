@@ -257,7 +257,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     -- FUSE MACHINE: a detailed alchemy rig. The main pot keeps the name
     -- "Cauldron" for CauldronService's nearest-machine lookup; pulling the
     -- lever opens the fusion menu on the player's client (CauldronUI).
-    local machineBase = cframe * CFrame.new(16, floorTop, halfZ - 8)
+    local machineBase = cframe * CFrame.new(-16, floorTop, halfZ - 8)
 
     local fuseMachine = Instance.new("Part") -- the pot (collidable anchor)
     fuseMachine.Name = "Cauldron"
