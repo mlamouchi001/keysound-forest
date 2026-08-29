@@ -248,7 +248,6 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     claimSensor.CanCollide = false
     claimSensor.CFrame = cframe * zoneCenter * CFrame.new(0, Config.MAP.KEYFLOOR.CapTopY + 2.5, 0)
     claimSensor.Parent = model
-    makeSign(claimSensor, "💰 CLAIM", Color3.fromRGB(120, 230, 150))
 
     -- Red LOCK disc on the floor of the central walkway: the owner steps on it
     -- (or presses E) to slam the barrier shut behind an intruder
