@@ -19,7 +19,9 @@ local DataService = require(script.Parent.DataService)
 export type CarriedKey = {
     instanceId: string,
     keyId: string,
-    tool: Tool,
+    -- keycap welded above the carrier's head ("CarriedKey"); clients raise the
+    -- carrier's arms when they see it (src/client/CarryPose.luau)
+    part: BasePart?,
 }
 
 local DISTANCE_TOLERANCE = 1.5 -- lag allowance over prompt/hit ranges
@@ -53,25 +55,43 @@ end
 -- Tool building
 --------------------------------------------------------------------------------
 
-local function buildKeyTool(keyDef: Types.KeyDef, instanceId: string): Tool
+-- Keycap held OVERHEAD: welded to the carrier's root, arms raised client-side
+local function buildCarriedPart(keyDef: Types.KeyDef, instanceId: string, root: BasePart): BasePart
     local rarity = Config.RarityByName[keyDef.rarity]
 
-    local tool = Instance.new("Tool")
-    tool.Name = keyDef.name
-    tool.RequiresHandle = true
-    tool.CanBeDropped = false -- dropping is server-decided only (on hit)
-    tool:SetAttribute("InstanceId", instanceId)
-    tool:SetAttribute("KeyId", keyDef.keyId)
-    tool:SetAttribute("Rarity", keyDef.rarity)
+    local part = Instance.new("Part")
+    part.Name = "CarriedKey"
+    part.Size = Vector3.new(2.6, 0.6, 2.6)
+    part.Color = rarity.color:Lerp(Color3.new(0, 0, 0), 0.35)
+    part.Material = Enum.Material.SmoothPlastic
+    part.CanCollide = false
+    part.Massless = true
+    part:SetAttribute("InstanceId", instanceId)
+    part:SetAttribute("KeyId", keyDef.keyId)
+    part:SetAttribute("Rarity", keyDef.rarity)
 
-    local handle = Instance.new("Part")
-    handle.Name = "Handle"
-    handle.Size = Vector3.new(2, 0.8, 2)
-    handle.Color = rarity.color
-    handle.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-    handle.Parent = tool
+    local cap = Instance.new("Part")
+    cap.Name = "Cap"
+    cap.Size = Vector3.new(2.1, 0.5, 2.1)
+    cap.Color = rarity.color
+    cap.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+    cap.CanCollide = false
+    cap.Massless = true
+    cap.Parent = part
+    local capWeld = Instance.new("Weld")
+    capWeld.Part0 = part
+    capWeld.Part1 = cap
+    capWeld.C0 = CFrame.new(0, 0.55, 0)
+    capWeld.Parent = cap
 
-    return tool
+    part.CFrame = root.CFrame * CFrame.new(0, 4.4, 0)
+    local weld = Instance.new("Weld")
+    weld.Part0 = root
+    weld.Part1 = part
+    weld.C0 = CFrame.new(0, 4.4, 0)
+    weld.Parent = part
+
+    return part
 end
 
 --------------------------------------------------------------------------------
@@ -99,16 +119,15 @@ function CarryService.Give(player: Player, keyId: string, existingInstanceId: st
     end
 
     local instanceId = existingInstanceId or HttpService:GenerateGUID(false)
-    local tool = buildKeyTool(keyDef, instanceId)
-    carried[player] = { instanceId = instanceId, keyId = keyId, tool = tool }
-
+    local part: BasePart? = nil
+    local root = getRoot(player)
     local character = player.Character
-    local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-    if character ~= nil and humanoid ~= nil and humanoid.Health > 0 then
-        tool.Parent = character
-    else
-        tool.Parent = player:FindFirstChildOfClass("Backpack")
+    if root ~= nil and character ~= nil then
+        local newPart = buildCarriedPart(keyDef, instanceId, root)
+        newPart.Parent = character
+        part = newPart
     end
+    carried[player] = { instanceId = instanceId, keyId = keyId, part = part }
     return true
 end
 
@@ -120,8 +139,8 @@ function CarryService.TakeCarried(player: Player): CarriedKey?
         return nil
     end
     carried[player] = nil
-    if entry.tool.Parent ~= nil then
-        entry.tool:Destroy()
+    if entry.part ~= nil and (entry.part :: BasePart).Parent ~= nil then
+        (entry.part :: BasePart):Destroy()
     end
     return entry
 end

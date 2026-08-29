@@ -8,6 +8,7 @@ local MODULE_ORDER = {
     "Ambience",
     "Barrier",
     "SoundFloor",
+    "CarryPose",
     "InventoryUI",
     "RebirthEffects",
     "Melee",

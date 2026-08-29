@@ -86,8 +86,7 @@ end
 --------------------------------------------------------------------------------
 
 local function isCarryingKey(character: Model): boolean
-    local tool = character:FindFirstChildOfClass("Tool")
-    return tool ~= nil and tool:GetAttribute("KeyId") ~= nil
+    return character:FindFirstChild("CarriedKey") ~= nil
 end
 
 local function fireSniper()
