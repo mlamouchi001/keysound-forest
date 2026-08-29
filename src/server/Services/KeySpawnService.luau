@@ -172,7 +172,17 @@ local function onBuyTriggered(part: Part, player: Player)
     data.Coins -= price
     data.Stats.KeysBought += 1
     local letter = part:GetAttribute("Letter")
-    if not CarryService.Give(player, keyId, nil, if typeof(letter) == "string" then letter else nil) then
+    local mutation = part:GetAttribute("Mutation")
+    if
+        not CarryService.Give(
+            player,
+            keyId,
+            nil,
+            if typeof(letter) == "string" then letter else nil,
+            nil,
+            if typeof(mutation) == "string" then mutation else nil
+        )
+    then
         -- Should not happen (checked above); refund defensively.
         data.Coins += price
         data.Stats.KeysBought -= 1
@@ -208,24 +218,35 @@ local function spawnKey()
     end
     local rarity = Config.RarityByName[rarityName]
 
+    -- Value mutation, rolled once here and kept for the copy's whole life
+    local mutation = Config.RollMutation(rng)
+    local mutationDef = if mutation ~= nil then Config.MutationById[mutation] else nil
+    local price = math.floor(rarity.basePrice * Config.GetMutationMultiplier(mutation))
+    local displayColor = if mutationDef ~= nil then mutationDef.color else rarity.color
+
     -- Realistic keycap: a wider dark base plus a beveled top cap stamped with
     -- a RANDOM letter (purely cosmetic — keys are named after their sound)
     local part = Instance.new("Part")
     part.Name = keyDef.keyId
     part.Size = Vector3.new(3.4, 0.8, 3.4)
-    part.Color = rarity.color:Lerp(Color3.new(0, 0, 0), 0.35)
+    part.Color = displayColor:Lerp(Color3.new(0, 0, 0), 0.35)
     part.Material = Enum.Material.SmoothPlastic
     part.Anchored = true
     part.Position = spawnPoints[rng:NextInteger(1, #spawnPoints)]
     part:SetAttribute("KeyId", keyDef.keyId)
     part:SetAttribute("Rarity", rarityName)
-    part:SetAttribute("Price", rarity.basePrice)
+    part:SetAttribute("Price", price)
+    part:SetAttribute("Mutation", mutation)
 
     local cap = Instance.new("Part")
     cap.Name = "Cap"
     cap.Size = Vector3.new(2.7, 0.7, 2.7)
-    cap.Color = rarity.color:Lerp(Color3.new(0, 0, 0), 0.3) -- darker sides = bevel
-    cap.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+    cap.Color = displayColor:Lerp(Color3.new(0, 0, 0), 0.3) -- darker sides = bevel
+    cap.Material = if mutation == "gold"
+        then Enum.Material.Metal
+        elseif mutation == "diamond" then Enum.Material.Glass
+        elseif rarity.order >= 6 then Enum.Material.Neon
+        else Enum.Material.SmoothPlastic
     cap.Anchored = true
     cap.CanCollide = false
     cap.CFrame = part.CFrame * CFrame.new(0, 0.75, 0)
@@ -234,13 +255,13 @@ local function spawnKey()
     -- Rounded colored top with the copy's lifetime random letter
     local letter = string.char(rng:NextInteger(65, 90))
     part:SetAttribute("Letter", letter)
-    local luminance = rarity.color.R * 0.3 + rarity.color.G * 0.6 + rarity.color.B * 0.1
+    local luminance = displayColor.R * 0.3 + displayColor.G * 0.6 + displayColor.B * 0.1
     local letterGui = Instance.new("SurfaceGui")
     letterGui.Face = Enum.NormalId.Top
     letterGui.CanvasSize = Vector2.new(100, 100)
     local topFrame = Instance.new("Frame")
     topFrame.Size = UDim2.fromScale(1, 1)
-    topFrame.BackgroundColor3 = rarity.color
+    topFrame.BackgroundColor3 = displayColor
     topFrame.BorderSizePixel = 0
     local topCorner = Instance.new("UICorner")
     topCorner.CornerRadius = UDim.new(0.18, 0)
@@ -257,8 +278,9 @@ local function spawnKey()
     letterGui.Parent = cap
 
     local prompt = Instance.new("ProximityPrompt")
-    prompt.ActionText = `Buy ({rarity.basePrice})`
+    prompt.ActionText = `Buy ({price})`
     prompt.ObjectText = `{keyDef.name} [{rarityName}]`
+        .. (if mutationDef ~= nil then ` {mutationDef.icon}{mutationDef.name}` else "")
     prompt.MaxActivationDistance = Config.SPAWN.BuyPromptRange
     prompt.RequiresLineOfSight = false
     prompt.Parent = part
@@ -274,9 +296,10 @@ local function spawnKey()
     label.BackgroundTransparency = 1
     label.TextScaled = true
     label.Font = Enum.Font.GothamBold
-    label.TextColor3 = rarity.color
+    label.TextColor3 = displayColor
     label.TextStrokeTransparency = 0.3
-    label.Text = `{keyDef.name}\n{rarityName} · {rarityPercent(rarityName)} · 💰{rarity.basePrice}`
+    local mutationTag = if mutationDef ~= nil then `{mutationDef.icon}{mutationDef.name} ` else ""
+    label.Text = `{mutationTag}{keyDef.name}\n{rarityName} · {rarityPercent(rarityName)} · 💰{price}`
     label.Parent = billboard
     billboard.Parent = part
 

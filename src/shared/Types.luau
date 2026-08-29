@@ -69,6 +69,8 @@ export type KeyInstance = {
     obtainedAt: number,
     -- cosmetic random letter stamped on this copy's keycap, kept for life
     letter: string?,
+    -- value mutation rolled at spawn ("gold" | "diamond"), kept for life
+    mutation: string?,
 }
 
 export type PlayerStats = {

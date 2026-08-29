@@ -105,7 +105,9 @@ local function onFuseRecipe(player: Player, inputInstanceIds: unknown)
         if keyDef == nil then
             return
         end
-        totalValue += Config.RarityByName[keyDef.rarity].basePrice
+        totalValue += math.floor(
+            Config.RarityByName[keyDef.rarity].basePrice * Config.GetMutationMultiplier(keyInstance.mutation)
+        )
     end
 
     local outputRarity = Config.GetFusionOutputRarity(totalValue, data.Rebirths)

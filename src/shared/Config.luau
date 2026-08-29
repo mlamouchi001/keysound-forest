@@ -112,6 +112,56 @@ for _, def in Config.RARITIES do
 end
 
 --------------------------------------------------------------------------------
+-- Mutations: rolled once when a key spawns in the forest, kept for the copy's
+-- whole life (carry, theft, bank, sell, fusion). Multiplies the key's value.
+--------------------------------------------------------------------------------
+
+export type MutationDef = {
+    id: string,
+    name: string,
+    icon: string,
+    multiplier: number,
+    chance: number, -- independent spawn roll, checked in order
+    color: Color3,
+}
+
+Config.MUTATIONS = {
+    { id = "gold", name = "Gold", icon = "✨", multiplier = 1.5, chance = 0.06, color = Color3.fromRGB(255, 196, 56) },
+    {
+        id = "diamond",
+        name = "Diamond",
+        icon = "💎",
+        multiplier = 2,
+        chance = 0.02,
+        color = Color3.fromRGB(120, 220, 255),
+    },
+} :: { MutationDef }
+
+Config.MutationById = {} :: { [string]: MutationDef }
+for _, def in Config.MUTATIONS do
+    Config.MutationById[def.id] = def
+end
+
+function Config.GetMutationMultiplier(mutation: string?): number
+    local def = if mutation ~= nil then Config.MutationById[mutation] else nil
+    return if def ~= nil then def.multiplier else 1
+end
+
+-- One roll per spawned key: rarest mutation first, so chances stay independent
+function Config.RollMutation(rng: Random): string?
+    local roll = rng:NextNumber()
+    local accumulated = 0
+    for index = #Config.MUTATIONS, 1, -1 do
+        local def = Config.MUTATIONS[index]
+        accumulated += def.chance
+        if roll < accumulated then
+            return def.id
+        end
+    end
+    return nil
+end
+
+--------------------------------------------------------------------------------
 -- Key catalog ("SOUNDS"): keyId -> { name, soundAssetId, soundPitch, rarity }
 --------------------------------------------------------------------------------
 

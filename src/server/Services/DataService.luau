@@ -255,7 +255,9 @@ local function incomeTick()
             local keyDef = Config.SOUNDS[keyInstance.keyId]
             if keyDef ~= nil then
                 local rarity = Config.RarityByName[keyDef.rarity]
-                perSecond += Config.ECONOMY.IncomePerSecBase * rarity.valueMultiplier
+                perSecond += Config.ECONOMY.IncomePerSecBase * rarity.valueMultiplier * Config.GetMutationMultiplier(
+                    keyInstance.mutation
+                )
             end
         end
         if perSecond > 0 then

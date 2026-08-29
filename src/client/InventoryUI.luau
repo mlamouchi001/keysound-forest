@@ -98,6 +98,9 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
             continue
         end
         local rarity = Config.RarityByName[keyDef.rarity]
+        local mutationDef = if keyInstance.mutation ~= nil
+            then Config.MutationById[keyInstance.mutation :: string]
+            else nil
         local isEquipped = snapshot.EquippedInstanceId == keyInstance.instanceId
 
         local row = Instance.new("Frame")
@@ -111,7 +114,7 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
         local swatch = Instance.new("Frame")
         swatch.Size = UDim2.fromOffset(10, ROW_HEIGHT - 12)
         swatch.Position = UDim2.fromOffset(6, 6)
-        swatch.BackgroundColor3 = rarity.color
+        swatch.BackgroundColor3 = if mutationDef ~= nil then mutationDef.color else rarity.color
         swatch.BorderSizePixel = 0
         swatch.Parent = row
 
@@ -122,8 +125,8 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
         label.TextXAlignment = Enum.TextXAlignment.Left
         label.TextScaled = true
         label.Font = Enum.Font.Gotham
-        label.TextColor3 = Color3.fromRGB(235, 235, 235)
-        label.Text = `{keyDef.name}  [{keyDef.rarity}]`
+        label.TextColor3 = if mutationDef ~= nil then mutationDef.color else Color3.fromRGB(235, 235, 235)
+        label.Text = (if mutationDef ~= nil then `{mutationDef.icon} ` else "") .. `{keyDef.name}  [{keyDef.rarity}]`
         label.Parent = row
 
         local equipButton = Instance.new("TextButton")
@@ -149,7 +152,8 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
 
         -- Sell for coins: two taps (the first arms a red "Sûr ?" confirm so a
         -- stray tap can't wipe a Legendary). The server re-validates anyway.
-        local sellPrice = math.floor(rarity.basePrice * Config.ECONOMY.SellRatio)
+        local sellPrice =
+            math.floor(rarity.basePrice * Config.GetMutationMultiplier(keyInstance.mutation) * Config.ECONOMY.SellRatio)
         local sellButton = Instance.new("TextButton")
         sellButton.Size = UDim2.fromOffset(66, ROW_HEIGHT - 12)
         sellButton.Position = UDim2.new(1, -72, 0, 6)

@@ -58,7 +58,9 @@ local function selectionValue(snapshot: Types.ProfileSnapshot): number
         if selectedIds[keyInstance.instanceId] then
             local keyDef = Config.SOUNDS[keyInstance.keyId]
             if keyDef ~= nil then
-                total += Config.RarityByName[keyDef.rarity].basePrice
+                total += math.floor(
+                    Config.RarityByName[keyDef.rarity].basePrice * Config.GetMutationMultiplier(keyInstance.mutation)
+                )
             end
         end
     end

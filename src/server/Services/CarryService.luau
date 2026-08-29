@@ -26,6 +26,8 @@ export type CarriedKey = {
     -- true when the key was withdrawn from the carrier's OWN base: a
     -- voluntary drop then returns it to its podium instead of the ground
     fromOwnBase: boolean?,
+    -- value mutation rolled at spawn ("gold" | "diamond"), kept for life
+    mutation: string?,
     -- keycap welded above the carrier's head ("CarriedKey")
     part: BasePart?,
     -- shoulder joints rotated into the arms-up carry pose (restored on release)
@@ -90,25 +92,38 @@ end
 --------------------------------------------------------------------------------
 
 -- Keycap held OVERHEAD: welded to the carrier's root, arms raised client-side
-local function buildCarriedPart(keyDef: Types.KeyDef, instanceId: string, root: BasePart, letter: string): BasePart
+local function buildCarriedPart(
+    keyDef: Types.KeyDef,
+    instanceId: string,
+    root: BasePart,
+    letter: string,
+    mutation: string?
+): BasePart
     local rarity = Config.RarityByName[keyDef.rarity]
+    local mutationDef = if mutation ~= nil then Config.MutationById[mutation] else nil
+    local displayColor = if mutationDef ~= nil then mutationDef.color else rarity.color
 
     local part = Instance.new("Part")
     part.Name = "CarriedKey"
     part.Size = Vector3.new(2.6, 0.6, 2.6)
-    part.Color = rarity.color:Lerp(Color3.new(0, 0, 0), 0.35)
+    part.Color = displayColor:Lerp(Color3.new(0, 0, 0), 0.35)
     part.Material = Enum.Material.SmoothPlastic
     part.CanCollide = false
     part.Massless = true
     part:SetAttribute("InstanceId", instanceId)
     part:SetAttribute("KeyId", keyDef.keyId)
     part:SetAttribute("Rarity", keyDef.rarity)
+    part:SetAttribute("Mutation", mutation)
 
     local cap = Instance.new("Part")
     cap.Name = "Cap"
     cap.Size = Vector3.new(2.1, 0.5, 2.1)
-    cap.Color = rarity.color
-    cap.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+    cap.Color = displayColor
+    cap.Material = if mutation == "gold"
+        then Enum.Material.Metal
+        elseif mutation == "diamond" then Enum.Material.Glass
+        elseif rarity.order >= 6 then Enum.Material.Neon
+        else Enum.Material.SmoothPlastic
     cap.CanCollide = false
     cap.Massless = true
     cap.Parent = part
@@ -117,7 +132,7 @@ local function buildCarriedPart(keyDef: Types.KeyDef, instanceId: string, root: 
     capWeld.Part1 = cap
     capWeld.C0 = CFrame.new(0, 0.55, 0)
     capWeld.Parent = cap
-    addLetterGui(cap, letter, rarity.color)
+    addLetterGui(cap, letter, displayColor)
 
     -- Rests right on the raised hands, just above the head (Brookhaven-style)
     part.CFrame = root.CFrame * CFrame.new(0, 3.6, 0)
@@ -203,7 +218,8 @@ function CarryService.Give(
     keyId: string,
     existingInstanceId: string?,
     letter: string?,
-    fromOwnBase: boolean?
+    fromOwnBase: boolean?,
+    mutation: string?
 ): boolean
     if carried[player] ~= nil then
         return false -- Config.CARRY.MaxCarried == 1
@@ -225,7 +241,7 @@ function CarryService.Give(
         if humanoid ~= nil then
             humanoid:UnequipTools()
         end
-        local newPart = buildCarriedPart(keyDef, instanceId, root, keyLetter)
+        local newPart = buildCarriedPart(keyDef, instanceId, root, keyLetter, mutation)
         newPart.Parent = character
         part = newPart
         armJoints = raiseArms(character)
@@ -235,6 +251,7 @@ function CarryService.Give(
         keyId = keyId,
         letter = keyLetter,
         fromOwnBase = fromOwnBase,
+        mutation = mutation,
         part = part,
         armJoints = armJoints,
     }
@@ -284,6 +301,8 @@ local function onPickupTriggered(part: Part, player: Player)
     end
     local letterAttribute = part:GetAttribute("Letter")
     local letter = if typeof(letterAttribute) == "string" then letterAttribute else nil
+    local mutationAttribute = part:GetAttribute("Mutation")
+    local mutation = if typeof(mutationAttribute) == "string" then mutationAttribute else nil
 
     -- A voluntarily dropped key goes back on sale: pay its price to reclaim it
     local price = part:GetAttribute("Price")
@@ -298,7 +317,7 @@ local function onPickupTriggered(part: Part, player: Player)
         end
         part:SetAttribute("Claimed", true)
         data.Coins -= price
-        if CarryService.Give(player, keyId, instanceId, letter) then
+        if CarryService.Give(player, keyId, instanceId, letter, nil, mutation) then
             part:Destroy()
             DataService.Replicate(player)
             notify(player, "Success", `You bought back {Config.SOUNDS[keyId].name}!`)
@@ -310,7 +329,7 @@ local function onPickupTriggered(part: Part, player: Player)
     end
 
     part:SetAttribute("Claimed", true)
-    if CarryService.Give(player, keyId, instanceId, letter) then
+    if CarryService.Give(player, keyId, instanceId, letter, nil, mutation) then
         part:Destroy()
         notify(player, "Success", `You picked up {Config.SOUNDS[keyId].name}!`)
     else
@@ -321,24 +340,32 @@ end
 local function spawnDroppedKey(entry: CarriedKey, position: Vector3, forSale: boolean)
     local keyDef = Config.SOUNDS[entry.keyId]
     local rarity = Config.RarityByName[keyDef.rarity]
+    local mutationDef = if entry.mutation ~= nil then Config.MutationById[entry.mutation :: string] else nil
+    local displayColor = if mutationDef ~= nil then mutationDef.color else rarity.color
+    local price = math.floor(rarity.basePrice * Config.GetMutationMultiplier(entry.mutation))
 
     local part = Instance.new("Part")
     part.Name = entry.keyId
     part.Size = Vector3.new(2, 0.8, 2)
-    part.Color = rarity.color
-    part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+    part.Color = displayColor
+    part.Material = if entry.mutation == "gold"
+        then Enum.Material.Metal
+        elseif entry.mutation == "diamond" then Enum.Material.Glass
+        elseif rarity.order >= 6 then Enum.Material.Neon
+        else Enum.Material.SmoothPlastic
     part.Anchored = true
     part.Position = position + Vector3.new(0, 1, 0)
     part:SetAttribute("KeyId", entry.keyId)
     part:SetAttribute("InstanceId", entry.instanceId)
     part:SetAttribute("Rarity", keyDef.rarity)
     part:SetAttribute("Letter", entry.letter)
-    -- A voluntarily dropped key must be bought back at its rarity price
-    part:SetAttribute("Price", if forSale then rarity.basePrice else 0)
-    addLetterGui(part, entry.letter, rarity.color)
+    part:SetAttribute("Mutation", entry.mutation)
+    -- A voluntarily dropped key must be bought back at its (mutated) price
+    part:SetAttribute("Price", if forSale then price else 0)
+    addLetterGui(part, entry.letter, displayColor)
 
     local prompt = Instance.new("ProximityPrompt")
-    prompt.ActionText = if forSale then `Buy ({rarity.basePrice})` else "Pick up"
+    prompt.ActionText = if forSale then `Buy ({price})` else "Pick up"
     prompt.ObjectText = keyDef.name
     prompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
     prompt.RequiresLineOfSight = false
@@ -584,6 +611,7 @@ function CarryService.Init()
                 keyId = entry.keyId,
                 obtainedAt = os.time(),
                 letter = entry.letter,
+                mutation = entry.mutation,
             }
         elseif isTheRarest(entry.keyId) then
             -- Could not be banked: the single copy is destroyed, free the

@@ -82,7 +82,8 @@ local function onSellKey(player: Player, instanceId: unknown)
         return
     end
     local rarity = Config.RarityByName[keyDef.rarity]
-    local price = math.floor(rarity.basePrice * Config.ECONOMY.SellRatio)
+    local price =
+        math.floor(rarity.basePrice * Config.GetMutationMultiplier(keyInstance.mutation) * Config.ECONOMY.SellRatio)
 
     data.Keys[instanceId] = nil
     if data.EquippedInstanceId == instanceId then

@@ -809,7 +809,9 @@ local function updateBaseValue(base: BaseState)
     for _, keyInstance in data.Keys do
         local keyDef = Config.SOUNDS[keyInstance.keyId]
         if keyDef ~= nil then
-            total += Config.RarityByName[keyDef.rarity].basePrice
+            total += math.floor(
+                Config.RarityByName[keyDef.rarity].basePrice * Config.GetMutationMultiplier(keyInstance.mutation)
+            )
         end
     end
     base.model:SetAttribute("BaseValue", total)
@@ -878,7 +880,16 @@ local function onDisplayTriggered(base: BaseState, part: Part, actor: Player)
         ownerData.EquippedInstanceId = nil
     end
     -- fromOwnBase: the owner's own withdrawal returns to its podium on drop
-    if not CarryService.Give(actor, keyInstance.keyId, instanceId, keyInstance.letter, not isTheft) then
+    if
+        not CarryService.Give(
+            actor,
+            keyInstance.keyId,
+            instanceId,
+            keyInstance.letter,
+            not isTheft,
+            keyInstance.mutation
+        )
+    then
         ownerData.Keys[instanceId] = keyInstance -- defensive revert
         part:SetAttribute("Busy", nil)
         return
@@ -919,20 +930,27 @@ local function createDisplay(base: BaseState, keyInstance: Types.KeyInstance): b
     end
 
     local rarity = Config.RarityByName[keyDef.rarity]
+    local mutationDef = if keyInstance.mutation ~= nil then Config.MutationById[keyInstance.mutation :: string] else nil
+    local displayColor = if mutationDef ~= nil then mutationDef.color else rarity.color
     local part = Instance.new("Part")
     part.Name = keyInstance.keyId
     part.Size = Vector3.new(2, 0.8, 2)
-    part.Color = rarity.color
-    part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+    part.Color = displayColor
+    part.Material = if keyInstance.mutation == "gold"
+        then Enum.Material.Metal
+        elseif keyInstance.mutation == "diamond" then Enum.Material.Glass
+        elseif rarity.order >= 6 then Enum.Material.Neon
+        else Enum.Material.SmoothPlastic
     part.Anchored = true
     part.CFrame = slotCFrame(base, slotIndex) * CFrame.new(0, 1.4, 0)
     part:SetAttribute("InstanceId", keyInstance.instanceId)
     part:SetAttribute("KeyId", keyInstance.keyId)
     part:SetAttribute("Rarity", keyDef.rarity)
+    part:SetAttribute("Mutation", keyInstance.mutation)
 
     -- The copy's lifetime letter, stamped on top
     if keyInstance.letter ~= nil then
-        local luminance = rarity.color.R * 0.3 + rarity.color.G * 0.6 + rarity.color.B * 0.1
+        local luminance = displayColor.R * 0.3 + displayColor.G * 0.6 + displayColor.B * 0.1
         local gui = Instance.new("SurfaceGui")
         gui.Face = Enum.NormalId.Top
         gui.CanvasSize = Vector2.new(100, 100)
@@ -957,8 +975,10 @@ local function createDisplay(base: BaseState, keyInstance: Types.KeyInstance): b
     pedestal.CFrame = slotCFrame(base, slotIndex)
     pedestal.Parent = part
 
-    -- Label: name, rarity and income per second
-    local incomePerSec = Config.ECONOMY.IncomePerSecBase * rarity.valueMultiplier
+    -- Label: name, rarity (and mutation) and income per second
+    local incomePerSec = Config.ECONOMY.IncomePerSecBase
+        * rarity.valueMultiplier
+        * Config.GetMutationMultiplier(keyInstance.mutation)
     local billboard = Instance.new("BillboardGui")
     billboard.Name = "KeyLabel"
     billboard.Size = UDim2.fromOffset(150, 46)
@@ -969,9 +989,10 @@ local function createDisplay(base: BaseState, keyInstance: Types.KeyInstance): b
     label.BackgroundTransparency = 1
     label.TextScaled = true
     label.Font = Enum.Font.GothamBold
-    label.TextColor3 = rarity.color
+    label.TextColor3 = displayColor
     label.TextStrokeTransparency = 0.3
-    label.Text = `{keyDef.name}\n{keyDef.rarity} · 💰{incomePerSec}/s`
+    local mutationTag = if mutationDef ~= nil then `{mutationDef.icon}{mutationDef.name} ` else ""
+    label.Text = `{mutationTag}{keyDef.name}\n{keyDef.rarity} · 💰{incomePerSec}/s`
     label.Parent = billboard
     billboard.Parent = part
 
@@ -1068,6 +1089,7 @@ local function onClaimTouched(base: BaseState, player: Player)
         keyId = entry.keyId,
         obtainedAt = os.time(),
         letter = entry.letter,
+        mutation = entry.mutation,
     }
     data.Keys[entry.instanceId] = keyInstance
     createDisplay(base, keyInstance)
@@ -1173,6 +1195,7 @@ function BaseService.Init()
             keyId = entry.keyId,
             obtainedAt = os.time(),
             letter = entry.letter,
+            mutation = entry.mutation,
         }
         data.Keys[entry.instanceId] = keyInstance
         createDisplay(base, keyInstance)
