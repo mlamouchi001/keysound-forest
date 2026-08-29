@@ -104,7 +104,7 @@ end
 -- Tool building
 --------------------------------------------------------------------------------
 
-local function makeTool(name: string, handleSize: Vector3, color: Color3, material: Enum.Material): Tool
+local function makeTool(name: string, handleSize: Vector3, color: Color3, material: Enum.Material): (Tool, Part)
     local tool = Instance.new("Tool")
     tool.Name = name
     tool.RequiresHandle = true
@@ -117,14 +117,85 @@ local function makeTool(name: string, handleSize: Vector3, color: Color3, materi
     handle.Material = material
     handle.Parent = tool
 
-    return tool
+    return tool, handle
 end
+
+-- Extra part welded onto the handle (multi-part 3D models)
+local function attachPart(
+    handle: BasePart,
+    name: string,
+    shape: Enum.PartType,
+    size: Vector3,
+    color: Color3,
+    material: Enum.Material,
+    offset: CFrame
+): Part
+    local part = Instance.new("Part")
+    part.Name = name
+    part.Shape = shape
+    part.Size = size
+    part.Color = color
+    part.Material = material
+    part.CanCollide = false
+    part.Massless = true
+
+    local weld = Instance.new("Weld")
+    weld.Part0 = handle
+    weld.Part1 = part
+    weld.C0 = offset
+    weld.Parent = part
+
+    part.Parent = handle.Parent
+    return part
+end
+
+local WOOD_DARK = Color3.fromRGB(110, 72, 40)
+local WOOD_LIGHT = Color3.fromRGB(190, 140, 85)
+local METAL_DARK = Color3.fromRGB(38, 38, 44)
+local METAL_MID = Color3.fromRGB(70, 70, 80)
 
 -- Build + wire one tool for one player. Connections are made per-clone.
 local function buildToolFor(player: Player, itemId: string): Tool?
     if itemId == "bat" then
-        local tool = makeTool("Batte", Vector3.new(0.6, 4, 0.6), Color3.fromRGB(140, 95, 50), Enum.Material.Wood)
-        tool.ToolTip = "Clique pour frapper un porteur"
+        -- Baseball bat: dark grip, tapered light barrel, rounded tip
+        local tool, handle = makeTool("Batte", Vector3.new(0.35, 1.2, 0.35), WOOD_DARK, Enum.Material.Wood)
+        attachPart(
+            handle,
+            "Pommel",
+            Enum.PartType.Ball,
+            Vector3.new(0.5, 0.5, 0.5),
+            WOOD_DARK,
+            Enum.Material.Wood,
+            CFrame.new(0, -0.7, 0)
+        )
+        attachPart(
+            handle,
+            "BarrelLow",
+            Enum.PartType.Cylinder,
+            Vector3.new(1.4, 0.55, 0.55),
+            WOOD_LIGHT,
+            Enum.Material.Wood,
+            CFrame.new(0, 1.2, 0) * CFrame.Angles(0, 0, math.pi / 2)
+        )
+        attachPart(
+            handle,
+            "BarrelHigh",
+            Enum.PartType.Cylinder,
+            Vector3.new(1.3, 0.75, 0.75),
+            WOOD_LIGHT,
+            Enum.Material.Wood,
+            CFrame.new(0, 2.4, 0) * CFrame.Angles(0, 0, math.pi / 2)
+        )
+        attachPart(
+            handle,
+            "Tip",
+            Enum.PartType.Ball,
+            Vector3.new(0.75, 0.75, 0.75),
+            WOOD_LIGHT,
+            Enum.Material.Wood,
+            CFrame.new(0, 3.1, 0)
+        )
+        tool.ToolTip = "Clique (ou tape l'écran) pour frapper un porteur"
         tool.Activated:Connect(function()
             CarryService.TryMelee(player)
         end)
@@ -135,7 +206,36 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         return nil
     end
     if itemDef.kind == "Cape" then
-        local tool = makeTool("Cape", Vector3.new(2, 3, 0.4), Color3.fromRGB(90, 60, 160), Enum.Material.Fabric)
+        -- Folded cape: purple cloth roll, golden collar clasp
+        local tool, handle =
+            makeTool("Cape", Vector3.new(1.8, 2.6, 0.35), Color3.fromRGB(90, 60, 160), Enum.Material.Fabric)
+        attachPart(
+            handle,
+            "Fold",
+            Enum.PartType.Block,
+            Vector3.new(1.4, 2.2, 0.2),
+            Color3.fromRGB(70, 45, 130),
+            Enum.Material.Fabric,
+            CFrame.new(0, -0.1, -0.25)
+        )
+        attachPart(
+            handle,
+            "Collar",
+            Enum.PartType.Block,
+            Vector3.new(2, 0.35, 0.45),
+            Color3.fromRGB(230, 190, 90),
+            Enum.Material.Metal,
+            CFrame.new(0, 1.35, 0)
+        )
+        attachPart(
+            handle,
+            "Clasp",
+            Enum.PartType.Ball,
+            Vector3.new(0.45, 0.45, 0.45),
+            Color3.fromRGB(255, 220, 120),
+            Enum.Material.Neon,
+            CFrame.new(0, 1.35, -0.3)
+        )
         tool.ToolTip = "Clique pour devenir invisible"
         tool.Activated:Connect(function()
             tryUseCape(player)
@@ -143,7 +243,44 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         return tool
     end
     if itemDef.kind == "Sniper" then
-        local tool = makeTool("Sniper", Vector3.new(0.5, 0.5, 5), Color3.fromRGB(40, 40, 45), Enum.Material.Metal)
+        -- Rifle: stock, body, long barrel, scope with glowing lens
+        local tool, handle = makeTool("Sniper", Vector3.new(0.35, 0.7, 1.3), WOOD_DARK, Enum.Material.Wood)
+        attachPart(
+            handle,
+            "Body",
+            Enum.PartType.Block,
+            Vector3.new(0.4, 0.5, 2),
+            METAL_DARK,
+            Enum.Material.Metal,
+            CFrame.new(0, 0.2, -1.5)
+        )
+        attachPart(
+            handle,
+            "Barrel",
+            Enum.PartType.Cylinder,
+            Vector3.new(2.4, 0.18, 0.18),
+            METAL_MID,
+            Enum.Material.Metal,
+            CFrame.new(0, 0.3, -3.6) * CFrame.Angles(0, math.pi / 2, 0)
+        )
+        attachPart(
+            handle,
+            "Scope",
+            Enum.PartType.Cylinder,
+            Vector3.new(1, 0.32, 0.32),
+            METAL_DARK,
+            Enum.Material.Metal,
+            CFrame.new(0, 0.65, -1.6) * CFrame.Angles(0, math.pi / 2, 0)
+        )
+        attachPart(
+            handle,
+            "Lens",
+            Enum.PartType.Cylinder,
+            Vector3.new(0.06, 0.28, 0.28),
+            Color3.fromRGB(120, 220, 255),
+            Enum.Material.Neon,
+            CFrame.new(0, 0.65, -1.05) * CFrame.Angles(0, math.pi / 2, 0)
+        )
         tool.ToolTip = "Clique pour faire tomber la touche du porteur le plus proche"
         tool.Activated:Connect(function()
             trySniper(player)
@@ -151,14 +288,54 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         return tool
     end
     if itemDef.kind == "XRay" then
-        local tool = makeTool("X-Ray", Vector3.new(1.6, 0.8, 0.6), Color3.fromRGB(80, 220, 160), Enum.Material.Neon)
+        -- Goggles: dark band with two glowing lenses
+        local tool, handle = makeTool("X-Ray", Vector3.new(1.7, 0.5, 0.4), METAL_DARK, Enum.Material.SmoothPlastic)
+        for _, side in { -0.45, 0.45 } do
+            attachPart(
+                handle,
+                "Lens",
+                Enum.PartType.Cylinder,
+                Vector3.new(0.25, 0.55, 0.55),
+                Color3.fromRGB(80, 220, 160),
+                Enum.Material.Neon,
+                CFrame.new(side, 0, -0.25) * CFrame.Angles(0, math.pi / 2, 0)
+            )
+        end
         tool.ToolTip = "Équipé : vois les intrus dans ta base"
         return tool -- passive while equipped (client-rendered)
     end
     if itemDef.kind == "Detector" and itemDef.detectorRarity ~= nil then
+        -- Handheld radar: grip, dish, antenna and a blinking light in the rarity color
         local rarity = Config.RarityByName[itemDef.detectorRarity :: string]
-        local tool =
-            makeTool(`Detector: {itemDef.detectorRarity}`, Vector3.new(1, 1.4, 1), rarity.color, Enum.Material.Neon)
+        local tool, handle =
+            makeTool(`Detector: {itemDef.detectorRarity}`, Vector3.new(0.35, 1.1, 0.35), METAL_MID, Enum.Material.Metal)
+        attachPart(
+            handle,
+            "Dish",
+            Enum.PartType.Cylinder,
+            Vector3.new(0.25, 1.5, 1.5),
+            METAL_DARK,
+            Enum.Material.Metal,
+            CFrame.new(0, 0.95, 0) * CFrame.Angles(0, math.pi / 2, 0)
+        )
+        attachPart(
+            handle,
+            "Antenna",
+            Enum.PartType.Cylinder,
+            Vector3.new(0.8, 0.08, 0.08),
+            METAL_MID,
+            Enum.Material.Metal,
+            CFrame.new(0, 1.15, -0.3) * CFrame.Angles(0, math.pi / 2, 0)
+        )
+        attachPart(
+            handle,
+            "Light",
+            Enum.PartType.Ball,
+            Vector3.new(0.3, 0.3, 0.3),
+            rarity.color,
+            Enum.Material.Neon,
+            CFrame.new(0, 1.15, -0.75)
+        )
         tool.ToolTip = "Équipé : signale les touches de cette rareté"
         tool:SetAttribute("DetectorRarity", itemDef.detectorRarity)
         return tool -- passive while equipped (client-rendered)

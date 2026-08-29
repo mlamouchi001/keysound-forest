@@ -41,8 +41,25 @@ function Melee.Start()
         end
     end
 
+    local function batEquipped(): boolean
+        local character = Players.LocalPlayer.Character
+        local tool = if character then character:FindFirstChildOfClass("Tool") else nil
+        return tool ~= nil and tool.Name == "Batte"
+    end
+
     UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-        if not gameProcessed and input.KeyCode == Enum.KeyCode.F then
+        if gameProcessed then
+            return
+        end
+        if input.KeyCode == Enum.KeyCode.F then
+            sendHit()
+            return
+        end
+        -- Tap/click ANYWHERE on the screen swings the bat while it is equipped
+        -- (works on mobile; taps on UI are gameProcessed and ignored)
+        local isTapOrClick = input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch
+        if isTapOrClick and batEquipped() then
             sendHit()
         end
     end)
