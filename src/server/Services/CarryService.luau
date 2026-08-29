@@ -400,12 +400,10 @@ local function serverSwingArm(character: Model)
     end
 
     task.spawn(function()
-        pose(math.rad(160)) -- windup: arm whipped up
+        pose(math.rad(100)) -- windup: 100° backward
         task.wait(0.12)
-        pose(math.rad(40)) -- strike
-        task.wait(0.1)
-        pose(math.rad(-40)) -- follow-through past the rest pose
-        task.wait(0.12)
+        pose(math.rad(-80)) -- 180° forward sweep
+        task.wait(0.18)
         if shoulder.Parent ~= nil then
             shoulder.C0 = original
         end

@@ -75,8 +75,8 @@ local function buildSwingSequence(isR15: boolean): KeyframeSequence
     end
 
     addKeyframe(0, 0, 0)
-    addKeyframe(0.1, math.rad(-170), math.rad(-40)) -- windup: arm whipped up/back
-    addKeyframe(0.26, math.rad(45), math.rad(55)) -- slam down-forward
+    addKeyframe(0.1, math.rad(-100), math.rad(-30)) -- windup: 100° backward
+    addKeyframe(0.26, math.rad(80), math.rad(45)) -- 180° forward sweep (ends 80° in front)
     addKeyframe(0.42, 0, 0) -- settle back
     return sequence
 end
