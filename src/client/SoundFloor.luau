@@ -137,8 +137,15 @@ local function watchCharacter(character: Model)
                 local keyId = character:GetAttribute(ATTRIBUTE_NAME)
                 local keyDef = if typeof(keyId) == "string" then Config.SOUNDS[keyId] else nil
                 if keyDef ~= nil then
-                    sound.SoundId = keyDef.soundAssetId
-                    sound.PlaybackSpeed = keyDef.soundPitch or 1 -- deterministic, no random jitter
+                    if keyDef.soundAssetId ~= "rbxassetid://0" then
+                        -- Uploaded ASMR recording
+                        sound.SoundId = keyDef.soundAssetId
+                        sound.PlaybackSpeed = keyDef.soundPitch or 1
+                    else
+                        -- Not uploaded yet: engine fallback keeps the game audible
+                        sound.SoundId = keyDef.fallbackId or keyDef.soundAssetId
+                        sound.PlaybackSpeed = keyDef.fallbackPitch or 1
+                    end
                     sound:Play()
                     if keyDef.layerAssetId ~= nil then
                         layerSound.SoundId = keyDef.layerAssetId :: string

@@ -24,6 +24,9 @@ export type KeyDef = {
     -- "thock" under the bright click, for a fuller ASMR keypress
     layerAssetId: string?,
     layerPitch: number?,
+    -- engine sound played while the uploaded asset id is still a placeholder
+    fallbackId: string?,
+    fallbackPitch: number?,
     rarity: RarityName,
     -- fusionOnly keys never spawn in the forest; they only come out of the cauldron
     fusionOnly: boolean?,

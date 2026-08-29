@@ -116,60 +116,66 @@ end
 -- Key catalog ("SOUNDS"): keyId -> { name, soundAssetId, soundPitch, rarity }
 --------------------------------------------------------------------------------
 
-local function key(
-    keyId: string,
-    name: string,
-    rarity: RarityName,
-    soundAssetId: string,
-    soundPitch: number,
-    layerAssetId: string?,
-    layerPitch: number?
-): KeyDef
+local SoundIds = require(script.Parent.SoundIds)
+
+-- The catalog matches the ASMR recordings in src/sound/ one to one (rarity is
+-- the filename prefix). SoundIds.luau holds the uploaded asset ids — while an
+-- id is still 0, the engine fallback sound plays so the game stays audible.
+local function key(keyId: string, name: string, rarity: RarityName, fallbackId: string, fallbackPitch: number): KeyDef
+    local assetId = SoundIds[keyId] or 0
     return {
         keyId = keyId,
         name = name,
         rarity = rarity,
-        soundAssetId = soundAssetId,
-        soundPitch = soundPitch,
-        layerAssetId = layerAssetId,
-        layerPitch = layerPitch,
+        soundAssetId = if assetId ~= 0 then `rbxassetid://{assetId}` else "rbxassetid://0",
+        soundPitch = 1,
+        fallbackId = fallbackId,
+        fallbackPitch = fallbackPitch,
     }
 end
 
-local function fusionKey(
-    keyId: string,
-    name: string,
-    rarity: RarityName,
-    soundAssetId: string,
-    soundPitch: number,
-    layerAssetId: string?,
-    layerPitch: number?
-): KeyDef
-    local def = key(keyId, name, rarity, soundAssetId, soundPitch, layerAssetId, layerPitch)
-    def.fusionOnly = true
-    return def
-end
-
--- Keys are satisfying TEXTURE sounds (honey, chocolate, candy…), one per
--- rarity. The letter shown on a spawned keycap is random and purely cosmetic.
--- Each key plays TWO layered engine sounds (bright top + low body) tuned for
--- a satisfying "thocky" ASMR keypress. Swap for real ASMR recordings later
--- (TODO.md) — the layer system carries over as-is.
 Config.SOUNDS = {
-    key_clicky = key("key_clicky", "Clicky", "Common", SND.Click, 1, SND.Snap, 1.5),
-    key_bulle = key("key_bulle", "Bulle", "Uncommon", SND.Water, 1.6, SND.Ping, 1.3),
-    key_eau = key("key_eau", "Eau", "Rare", SND.Water, 1, SND.Ping, 0.7),
-    key_neige = key("key_neige", "Neige", "Epic", SND.Splat, 1.3, SND.Snap, 1.1),
-    key_bonbons = key("key_bonbons", "Bonbons", "Mythic", SND.Snap, 1.35, SND.Click, 1.3),
-    key_lave = key("key_lave", "Lave", "Legendary", SND.Bass, 0.65, SND.Water, 0.6),
-    key_miel = key("key_miel", "Miel", "Secret", SND.Splat, 0.7, SND.Water, 0.9),
+    -- Common
+    common_bubble_pop = key("common_bubble_pop", "Bubble Pop", "Common", SND.Water, 1.7),
+    common_camera_shutter = key("common_camera_shutter", "Camera Shutter", "Common", SND.Click, 1.1),
+    common_key_thock = key("common_key_thock", "Key Thock", "Common", SND.Snap, 0.9),
+    common_pen_click = key("common_pen_click", "Pen Click", "Common", SND.Click, 1.4),
+    common_water_drop = key("common_water_drop", "Water Drop", "Common", SND.Water, 1.3),
+    common_zipper = key("common_zipper", "Zipper", "Common", SND.Slash, 1.6),
+    -- Uncommon
+    uncommon_biscuit_snap = key("uncommon_biscuit_snap", "Biscuit Snap", "Uncommon", SND.Snap, 1.2),
+    uncommon_carrot_snap = key("uncommon_carrot_snap", "Carrot Snap", "Uncommon", SND.Snap, 1.35),
+    uncommon_cereal_pour = key("uncommon_cereal_pour", "Cereal Pour", "Uncommon", SND.Splat, 1.5),
+    uncommon_chip_crunch = key("uncommon_chip_crunch", "Chip Crunch", "Uncommon", SND.Splat, 1.25),
+    -- Rare
+    rare_candy_clink = key("rare_candy_clink", "Candy Clink", "Rare", SND.Ping, 1.2),
+    rare_caramel_stretch = key("rare_caramel_stretch", "Caramel Stretch", "Rare", SND.Splat, 0.8),
+    rare_chocolate_snap = key("rare_chocolate_snap", "Chocolate Snap", "Rare", SND.Snap, 0.6),
+    rare_popcorn = key("rare_popcorn", "Popcorn", "Rare", SND.Snap, 1.5),
+    rare_soda_fizz = key("rare_soda_fizz", "Soda Fizz", "Rare", SND.Water, 1.9),
+    -- Epic
+    epic_bubble_wrap = key("epic_bubble_wrap", "Bubble Wrap", "Epic", SND.Snap, 1.05),
+    epic_jelly_wobble = key("epic_jelly_wobble", "Jelly Wobble", "Epic", SND.Water, 0.8),
+    epic_slime_squish = key("epic_slime_squish", "Slime Squish", "Epic", SND.Splat, 0.95),
+    epic_snow_step = key("epic_snow_step", "Snow Step", "Epic", SND.Splat, 1.35),
+    epic_soap_cut = key("epic_soap_cut", "Soap Cut", "Epic", SND.Shing, 0.9),
+    -- Mythic
+    mythic_fire_crackle = key("mythic_fire_crackle", "Fire Crackle", "Mythic", SND.Bass, 1.3),
+    mythic_ice_crack = key("mythic_ice_crack", "Ice Crack", "Mythic", SND.Shing, 1.3),
+    mythic_lava_bubble = key("mythic_lava_bubble", "Lava Bubble", "Mythic", SND.Water, 0.5),
+    mythic_wind_trees = key("mythic_wind_trees", "Wind Trees", "Mythic", SND.Slash, 0.6),
+    -- Legendary
+    legendary_kalimba = key("legendary_kalimba", "Kalimba", "Legendary", SND.Ping, 0.9),
+    legendary_piano_sparkle = key("legendary_piano_sparkle", "Piano Sparkle", "Legendary", SND.Ping, 1.1),
+    legendary_tibetan_bowl = key("legendary_tibetan_bowl", "Tibetan Bowl", "Legendary", SND.Bass, 0.4),
+    legendary_wind_chimes = key("legendary_wind_chimes", "Wind Chimes", "Legendary", SND.Ping, 1.6),
+    -- Secret
+    secret_giant_heartbeat = key("secret_giant_heartbeat", "Giant Heartbeat", "Secret", SND.Bass, 0.5),
+    secret_space_ping = key("secret_space_ping", "Space Ping", "Secret", SND.Ping, 0.6),
+    secret_static_morse = key("secret_static_morse", "Static Morse", "Secret", SND.Click, 0.7),
+    secret_time_glitch = key("secret_time_glitch", "Time Glitch", "Secret", SND.Shing, 0.5),
     -- TheRarest (unique across all servers)
-    key_chocolat = key("key_chocolat", "Chocolat", "TheRarest", SND.Snap, 0.55, SND.Bass, 0.9),
-    -- Fusion-only outputs (never spawn in the forest)
-    key_caramel = fusionKey("key_caramel", "Caramel", "Rare", SND.Splat, 0.9, SND.Snap, 0.8),
-    key_glace = fusionKey("key_glace", "Glace", "Epic", SND.Shing, 1.2, SND.Ping, 1.5),
-    key_magma = fusionKey("key_magma", "Magma", "Legendary", SND.Bass, 0.5, SND.Splat, 0.6),
-    key_choco_noir = fusionKey("key_choco_noir", "Choco Noir", "Secret", SND.Snap, 0.5, SND.Bass, 0.7),
+    the_rarest_lotus = key("the_rarest_lotus", "Lotus", "TheRarest", SND.Lunge, 0.6),
 } :: { [string]: KeyDef }
 
 --------------------------------------------------------------------------------
@@ -313,32 +319,32 @@ Config.SNIPER = {
 --------------------------------------------------------------------------------
 Config.RECIPES = {
     {
-        id = "recipe_caramel",
-        name = "Fusion Caramel",
+        id = "recipe_chocolat",
+        name = "Fusion Chocolat",
         requiredRebirth = 1,
         inputRarities = { "Common", "Common", "Common" },
-        outputKeyId = "key_caramel",
+        outputKeyId = "rare_chocolate_snap",
     },
     {
-        id = "recipe_glace",
-        name = "Fusion Glace",
+        id = "recipe_slime",
+        name = "Fusion Slime",
         requiredRebirth = 2,
         inputRarities = { "Uncommon", "Uncommon", "Rare" },
-        outputKeyId = "key_glace",
+        outputKeyId = "epic_slime_squish",
     },
     {
-        id = "recipe_magma",
-        name = "Fusion Magma",
+        id = "recipe_kalimba",
+        name = "Fusion Kalimba",
         requiredRebirth = 3,
         inputRarities = { "Epic", "Epic", "Mythic" },
-        outputKeyId = "key_magma",
+        outputKeyId = "legendary_kalimba",
     },
     {
-        id = "recipe_choco_noir",
-        name = "Fusion Choco Noir",
+        id = "recipe_glitch",
+        name = "Fusion Glitch",
         requiredRebirth = 4,
         inputRarities = { "Legendary", "Legendary", "Secret" },
-        outputKeyId = "key_choco_noir",
+        outputKeyId = "secret_time_glitch",
     },
 } :: { RecipeDef }
 

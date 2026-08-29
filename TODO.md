@@ -1,32 +1,28 @@
 # TODO — finitions après publication
 
-## Sons des touches — ✅ audibles dès maintenant (upgrade optionnel)
+## Sons des touches — ⚠️ 33 enregistrements ASMR à uploader (script fourni)
 
-Le jeu utilise désormais les **sons intégrés du moteur Roblox** (`rbxasset://sounds/…`,
-toujours disponibles, aucun upload requis), différenciés par un **pitch unique par
-touche** (`soundPitch` dans `Config.SOUNDS`). Le jeu est donc 100 % sonore tel quel.
+Les enregistrements sont dans `src/sound/` (33 sons, nommés `<rareté>_<nom>`),
+le catalogue de `Config.SOUNDS` correspond 1 pour 1, et les asset ids vivent
+dans [src/shared/SoundIds.luau](src/shared/SoundIds.luau). Tant qu'un id vaut
+`0`, un son intégré du moteur joue à la place — le jeu reste 100 % sonore.
 
-Optionnel (recommandé pour la version finale) : uploader des sons sur le Creator Hub
-et remplacer `soundAssetId` par touche dans
-[src/shared/Config.luau](src/shared/Config.luau) :
+**Upload automatique (recommandé, ~3 min)** :
+1. https://create.roblox.com/dashboard/credentials → *Create API Key* →
+   permissions **Assets : Read + Write** → *Accepted IP* : `0.0.0.0/0`.
+2. ```sh
+   ROBLOX_API_KEY=ta_clef CREATOR_USER_ID=ton_user_id ./scripts/upload_sounds.sh
+   ```
+   (utilise `CREATOR_GROUP_ID=...` à la place si l'expérience appartient à un
+   groupe). Le script upload les `.ogg`, attend la modération, régénère
+   `SoundIds.luau`, et se relance sans doublons.
+3. `rojo build -o build/KeysoundForest.rbxl` (ou re-sync Rojo) et c'est joué.
 
-| keyId | Nom (texture sonore) | Rareté | Asset ID à remplir |
-|---|---|---|---|
-| key_clicky | Clicky | Common | |
-| key_bulle | Bulle | Uncommon | |
-| key_eau | Eau | Rare | |
-| key_neige | Neige | Epic | |
-| key_bonbons | Bonbons | Mythic | |
-| key_lave | Lave | Legendary | |
-| key_miel | Miel | Secret | |
-| key_chocolat | Chocolat | TheRarest | |
-| key_caramel | Caramel | Rare (fusion) | |
-| key_glace | Glace | Epic (fusion) | |
-| key_magma | Magma | Legendary (fusion) | |
-| key_choco_noir | Choco Noir | Secret (fusion) | |
+**Alternative manuelle** : Studio → Asset Manager → *Bulk Import* des `.ogg`,
+puis recopier chaque id dans `SoundIds.luau`.
 
-Idéal pour la version finale : de vrais enregistrements ASMR par texture
-(miel qui colle, chocolat qui craque, neige qui crisse, bulles, lave, eau…).
+Note : les sons uploadés passent par la modération audio Roblox (généralement
+quelques minutes) et sont privés à ton compte/groupe — parfait pour le jeu.
 
 ## Pistes d'ambiance ASMR — ⚠️ ids à remplir
 
