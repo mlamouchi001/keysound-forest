@@ -862,7 +862,8 @@ local function onDisplayTriggered(base: BaseState, part: Part, actor: Player)
     if ownerData.EquippedInstanceId == instanceId then
         ownerData.EquippedInstanceId = nil
     end
-    if not CarryService.Give(actor, keyInstance.keyId, instanceId, keyInstance.letter) then
+    -- fromOwnBase: the owner's own withdrawal returns to its podium on drop
+    if not CarryService.Give(actor, keyInstance.keyId, instanceId, keyInstance.letter, not isTheft) then
         ownerData.Keys[instanceId] = keyInstance -- defensive revert
         part:SetAttribute("Busy", nil)
         return
@@ -1140,6 +1141,32 @@ end
 
 function BaseService.Init()
     createBases()
+
+    -- A key withdrawn from one's OWN base and voluntarily dropped goes back
+    -- onto its podium (CarryService calls this from the DropKey handler)
+    CarryService.SetBankReturnHandler(function(player: Player, entry: CarryService.CarriedKey): boolean
+        local base = baseOf[player]
+        local data = DataService.GetData(player)
+        if base == nil or data == nil then
+            return false
+        end
+        if countKeys(data) >= Config.BASES.SlotCount then
+            return false
+        end
+        local keyInstance: Types.KeyInstance = {
+            instanceId = entry.instanceId,
+            keyId = entry.keyId,
+            obtainedAt = os.time(),
+            letter = entry.letter,
+        }
+        data.Keys[entry.instanceId] = keyInstance
+        createDisplay(base, keyInstance)
+        updateBaseValue(base)
+        DataService.Replicate(player)
+        local keyDef = Config.SOUNDS[entry.keyId]
+        notify(player, "Info", `{if keyDef then keyDef.name else entry.keyId} est retournée sur son podium.`)
+        return true
+    end)
 
     for _, base in bases do
         local leverPrompt = Instance.new("ProximityPrompt")

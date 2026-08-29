@@ -23,6 +23,9 @@ export type CarriedKey = {
     keyId: string,
     -- cosmetic letter stamped on this copy, kept for its whole life
     letter: string,
+    -- true when the key was withdrawn from the carrier's OWN base: a
+    -- voluntary drop then returns it to its podium instead of the ground
+    fromOwnBase: boolean?,
     -- keycap welded above the carrier's head ("CarriedKey")
     part: BasePart?,
     -- shoulder joints rotated into the arms-up carry pose (restored on release)
@@ -35,6 +38,10 @@ local carried: { [Player]: CarriedKey } = {}
 local meleeLastUse: { [number]: number } = {}
 local dropLastUse: { [number]: number } = {}
 local DROP_COOLDOWN = 1
+
+-- Installed by BaseService: puts a key withdrawn from the player's own base
+-- back onto its podium. Returns false when it cannot (base gone, bank full).
+local bankReturnHandler: ((player: Player, entry: CarriedKey) -> boolean)? = nil
 
 local rng = Random.new()
 
@@ -175,6 +182,10 @@ end
 -- Public API
 --------------------------------------------------------------------------------
 
+function CarryService.SetBankReturnHandler(handler: (player: Player, entry: CarriedKey) -> boolean)
+    bankReturnHandler = handler
+end
+
 function CarryService.IsCarrying(player: Player): boolean
     return carried[player] ~= nil
 end
@@ -187,7 +198,13 @@ end
 -- keys (forest purchase) or passed through for keys taken out of a base (theft)
 -- and floor pickups; the copy's letter travels with it (random if unknown).
 -- Returns false if the player's hands are full.
-function CarryService.Give(player: Player, keyId: string, existingInstanceId: string?, letter: string?): boolean
+function CarryService.Give(
+    player: Player,
+    keyId: string,
+    existingInstanceId: string?,
+    letter: string?,
+    fromOwnBase: boolean?
+): boolean
     if carried[player] ~= nil then
         return false -- Config.CARRY.MaxCarried == 1
     end
@@ -213,7 +230,14 @@ function CarryService.Give(player: Player, keyId: string, existingInstanceId: st
         part = newPart
         armJoints = raiseArms(character)
     end
-    carried[player] = { instanceId = instanceId, keyId = keyId, letter = keyLetter, part = part, armJoints = armJoints }
+    carried[player] = {
+        instanceId = instanceId,
+        keyId = keyId,
+        letter = keyLetter,
+        fromOwnBase = fromOwnBase,
+        part = part,
+        armJoints = armJoints,
+    }
     return true
 end
 
@@ -503,7 +527,8 @@ function CarryService.Init()
 
     Remotes.MeleeHit.OnServerEvent:Connect(CarryService.TryMelee)
 
-    -- DropKey(): voluntarily put the carried key down (server position)
+    -- DropKey(): voluntarily put the carried key down (server position).
+    -- A key withdrawn from the player's OWN base returns to its podium.
     Remotes.DropKey.OnServerEvent:Connect(function(player: Player)
         local now = os.clock()
         local last = dropLastUse[player.UserId]
@@ -511,6 +536,25 @@ function CarryService.Init()
             return
         end
         dropLastUse[player.UserId] = now
+
+        local entry = carried[player]
+        if entry ~= nil and entry.fromOwnBase == true and bankReturnHandler ~= nil then
+            local taken = CarryService.TakeCarried(player)
+            if taken ~= nil then
+                if (bankReturnHandler :: (Player, CarriedKey) -> boolean)(player, taken) then
+                    return
+                end
+                -- Could not return (bank full…): regular ground drop, on sale
+                local root = getRoot(player)
+                spawnDroppedKey(taken, if root then root.Position else Vector3.zero, true)
+                notify(
+                    player,
+                    "Info",
+                    `{Config.SOUNDS[taken.keyId].name} est au sol — rachète-la pour la reprendre.`
+                )
+            end
+            return
+        end
         CarryService.ForceDrop(player, true) -- voluntary: goes back on sale
     end)
 
