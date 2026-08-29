@@ -20,7 +20,6 @@ local MonetizationService = require(script.Parent.MonetizationService)
 local capeLastUse: { [number]: number } = {}
 local sniperLastUse: { [number]: number } = {}
 local freezeLastUse: { [number]: number } = {}
-local boomboxLastUse: { [number]: number } = {}
 local INVISIBLE_ATTRIBUTE = "InvisibleUntil" -- replicated character attribute
 
 local ToolService = {}
@@ -183,48 +182,6 @@ local function tryFreezeSlap(player: Player)
     end)
 end
 
--- Boombox (game pass): plays a meme sound at the caller, audible by everyone
--- nearby. PlayBoombox(trackId) — hostile payload.
-local function onPlayBoombox(player: Player, trackId: unknown)
-    if typeof(trackId) ~= "string" then
-        return
-    end
-    local track = Config.BoomboxTrackById[trackId]
-    if track == nil then
-        return
-    end
-    if not MonetizationService.OwnsPass(player, "boombox") then
-        return
-    end
-    local now = os.clock()
-    local last = boomboxLastUse[player.UserId]
-    if last ~= nil and now - last < Config.BOOMBOX.Cooldown then
-        return
-    end
-    local root = getRoot(player)
-    if root == nil then
-        return
-    end
-    boomboxLastUse[player.UserId] = now
-
-    local sound = Instance.new("Sound")
-    sound.Name = "KsBoombox"
-    if track.assetId ~= "rbxassetid://0" then
-        sound.SoundId = track.assetId
-        sound.PlaybackSpeed = 1
-    else
-        sound.SoundId = track.fallbackId
-        sound.PlaybackSpeed = track.fallbackPitch
-    end
-    sound.Volume = 0.8
-    sound.RollOffMaxDistance = 90
-    sound.Parent = root
-    sound:Play()
-    task.delay(10, function()
-        sound:Destroy()
-    end)
-end
-
 --------------------------------------------------------------------------------
 -- Tool building
 --------------------------------------------------------------------------------
@@ -353,33 +310,6 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             tryFreezeSlap(player)
         end)
         return tool
-    end
-    if itemId == "boombox" then
-        -- Retro boombox: body, two speakers, antenna
-        local tool, handle =
-            makeTool("Boombox", Vector3.new(2.4, 1.3, 0.7), Color3.fromRGB(45, 45, 55), Enum.Material.SmoothPlastic)
-        for _, side in { -0.75, 0.75 } do
-            attachPart(
-                handle,
-                "Speaker",
-                Enum.PartType.Cylinder,
-                Vector3.new(0.15, 0.9, 0.9),
-                Color3.fromRGB(25, 25, 30),
-                Enum.Material.Fabric,
-                CFrame.new(side, 0, -0.38) * CFrame.Angles(0, math.pi / 2, 0)
-            )
-        end
-        attachPart(
-            handle,
-            "Antenna",
-            Enum.PartType.Cylinder,
-            Vector3.new(1, 0.08, 0.08),
-            Color3.fromRGB(180, 180, 190),
-            Enum.Material.Metal,
-            CFrame.new(1, 1.1, 0) * CFrame.Angles(0, 0, math.pi / 2)
-        )
-        tool.ToolTip = "Équipé : choisis un son dans le menu 📻"
-        return tool -- the sound picker UI opens while equipped (client)
     end
     local itemDef = Config.RebirthItemById[itemId]
     if itemDef == nil then
@@ -557,13 +487,6 @@ local function giveTools(player: Player)
             freezeTool.Parent = backpack
         end
     end
-    if MonetizationService.OwnsPass(player, "boombox") and not hasTool(player, "Boombox") then
-        local boomboxTool = buildToolFor(player, "boombox")
-        if boomboxTool ~= nil then
-            boomboxTool.Parent = backpack
-        end
-    end
-
     if data == nil then
         return
     end
@@ -606,7 +529,6 @@ function ToolService.Init()
         end)
     end)
 
-    Remotes.PlayBoombox.OnServerEvent:Connect(onPlayBoombox)
     MonetizationService.OnPassGranted(function(player)
         giveTools(player)
     end)
@@ -615,7 +537,6 @@ function ToolService.Init()
         capeLastUse[player.UserId] = nil
         sniperLastUse[player.UserId] = nil
         freezeLastUse[player.UserId] = nil
-        boomboxLastUse[player.UserId] = nil
     end)
 end
 

@@ -121,16 +121,30 @@ local function watchCharacter(character: Model)
             lastTile = hit :: BasePart
             pressTile(hit :: BasePart)
 
-            local keyId = character:GetAttribute(ATTRIBUTE_NAME)
-            local keyDef = if typeof(keyId) == "string" then Config.SOUNDS[keyId] else nil
-            if keyDef ~= nil then
-                sound.SoundId = keyDef.soundAssetId
-                sound.PlaybackSpeed = keyDef.soundPitch or 1 -- deterministic, no random jitter
+            -- "Pas TikTok" pass: a chosen meme track overrides the key sound
+            local memeTrackId = character:GetAttribute("MemeTrack")
+            local memeTrack = if typeof(memeTrackId) == "string" then Config.MemeTrackById[memeTrackId] else nil
+            if memeTrack ~= nil then
+                if memeTrack.assetId ~= "rbxassetid://0" then
+                    sound.SoundId = memeTrack.assetId
+                    sound.PlaybackSpeed = 1
+                else
+                    sound.SoundId = memeTrack.fallbackId
+                    sound.PlaybackSpeed = memeTrack.fallbackPitch
+                end
                 sound:Play()
-                if keyDef.layerAssetId ~= nil then
-                    layerSound.SoundId = keyDef.layerAssetId :: string
-                    layerSound.PlaybackSpeed = keyDef.layerPitch or 1
-                    layerSound:Play()
+            else
+                local keyId = character:GetAttribute(ATTRIBUTE_NAME)
+                local keyDef = if typeof(keyId) == "string" then Config.SOUNDS[keyId] else nil
+                if keyDef ~= nil then
+                    sound.SoundId = keyDef.soundAssetId
+                    sound.PlaybackSpeed = keyDef.soundPitch or 1 -- deterministic, no random jitter
+                    sound:Play()
+                    if keyDef.layerAssetId ~= nil then
+                        layerSound.SoundId = keyDef.layerAssetId :: string
+                        layerSound.PlaybackSpeed = keyDef.layerPitch or 1
+                        layerSound:Play()
+                    end
                 end
             end
         end

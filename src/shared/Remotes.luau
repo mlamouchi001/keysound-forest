@@ -20,10 +20,11 @@ local RunService = game:GetService("RunService")
 -- DropKey()
 --   Voluntarily put the carried key down on the ground at the caller's
 --   SERVER-side position. Validates: actually carrying, per-player cooldown.
--- PlayBoombox(trackId: string)
---   Play a boombox meme sound at the caller, audible by everyone nearby.
---   Validates: string type, track exists, caller owns the boombox game pass,
---   per-player cooldown (Config.BOOMBOX.Cooldown).
+-- EquipMemeSound(trackId: string | nil)
+--   Set the caller's WALKING sound to a TikTok/meme track (nil reverts to the
+--   equipped key's sound). Validates: type, track exists, caller owns the
+--   "tiktok_steps" game pass. Replicated as the "MemeTrack" character
+--   attribute; every client renders the footsteps locally.
 -- SniperShot(targetUserId: number)
 --   Long-range hit. Server validates: number type, caller owns the "sniper"
 --   rebirth item, target exists/carries a key, server-side distance
@@ -49,7 +50,7 @@ local EVENT_NAMES = {
     "CloseBarrier",
     "MeleeHit",
     "DropKey",
-    "PlayBoombox",
+    "EquipMemeSound",
     "SniperShot",
     "UseCape",
     "BuyRebirthItem",

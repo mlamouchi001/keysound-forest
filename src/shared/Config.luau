@@ -435,9 +435,9 @@ Config.GAMEPASSES = {
         FreeForTesting = true,
     },
     {
-        id = "boombox",
-        name = "Boombox",
-        description = "Joue des sons mèmes que tout le monde entend 📻",
+        id = "tiktok_steps",
+        name = "Pas TikTok",
+        description = "Tes pas jouent des sons TikTok que tout le monde entend 📱",
         gamePassId = 0,
         FreeForTesting = true,
     },
@@ -455,11 +455,12 @@ Config.FREEZE_SLAP = {
     Duration = 4, -- seconds the victim stays frozen
 }
 
--- Boombox meme sounds. assetId = 0 → the built-in fallback plays instead;
--- upload licensed meme/TikTok-style sounds and paste their ids (TODO.md —
--- careful with copyright: use Creator Store licensed audio or your own).
-Config.BOOMBOX = {
-    Cooldown = 3,
+-- TikTok-style WALKING sounds ("Pas TikTok" game pass): the owner equips one
+-- and their footsteps on the keyboard play it instead of their key's sound —
+-- heard by everyone. assetId = 0 → the built-in fallback plays instead;
+-- upload licensed meme sounds and paste their ids (TODO.md — careful with
+-- copyright: use Creator Store licensed audio or your own).
+Config.MEMESOUNDS = {
     Tracks = {
         { trackId = "bruh", name = "Bruh", assetId = "rbxassetid://0", fallbackId = SND.Uuhhh, fallbackPitch = 1 },
         {
@@ -493,14 +494,13 @@ Config.BOOMBOX = {
         { trackId = "sus", name = "Sus", assetId = "rbxassetid://0", fallbackId = SND.Shing, fallbackPitch = 0.7 },
     },
 } :: {
-    Cooldown: number,
     Tracks: { { trackId: string, name: string, assetId: string, fallbackId: string, fallbackPitch: number } },
 }
 
-Config.BoomboxTrackById =
+Config.MemeTrackById =
     {} :: { [string]: { trackId: string, name: string, assetId: string, fallbackId: string, fallbackPitch: number } }
-for _, track in Config.BOOMBOX.Tracks do
-    Config.BoomboxTrackById[track.trackId] = track
+for _, track in Config.MEMESOUNDS.Tracks do
+    Config.MemeTrackById[track.trackId] = track
 end
 
 --------------------------------------------------------------------------------
