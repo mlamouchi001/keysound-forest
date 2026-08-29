@@ -19,6 +19,8 @@ local SWING_SECONDS = 0.3
 local WINDUP_FRACTION = 0.3 -- first part of the swing whips the arm up
 local WINDUP_ANGLE = math.rad(150)
 local FOLLOW_THROUGH = math.rad(200) -- slams down past the rest pose
+local WRIST_RATIO = 0.45 -- the wrist whips along, amplifying the arc
+local GRIP_RATIO = 0.35 -- the bat itself rocks in the hand
 
 local Melee = {}
 
@@ -71,12 +73,35 @@ local function playSwing(character: Model)
         return
     end
 
+    -- Wrist joint (R15 only) so the hand tips over during the swing
+    local wrist: Motor6D? = nil
+    if isR15 then
+        local hand = character:FindFirstChild("RightHand")
+        local wristMotor = if hand then hand:FindFirstChild("RightWrist") else nil
+        if wristMotor ~= nil and wristMotor:IsA("Motor6D") then
+            wrist = wristMotor
+        end
+    end
+
+    -- Tool grip weld: rocking its C0 makes the BAT itself tip in the hand
+    local gripParent = if isR15 then character:FindFirstChild("RightHand") else character:FindFirstChild("Right Arm")
+    local gripWeld = if gripParent then gripParent:FindFirstChild("RightGrip") else nil
+    local grip: Weld? = if gripWeld ~= nil and gripWeld:IsA("Weld") then gripWeld else nil
+    local gripOriginalC0 = if grip then (grip :: Weld).C0 else nil
+
+    local function restoreGrip()
+        if grip ~= nil and gripOriginalC0 ~= nil and (grip :: Weld).Parent ~= nil then
+            (grip :: Weld).C0 = gripOriginalC0 :: CFrame
+        end
+    end
+
     local startTime = os.clock()
     local connection: RBXScriptConnection
     connection = RunService.Stepped:Connect(function()
         local t = (os.clock() - startTime) / SWING_SECONDS
         if t >= 1 or motor.Parent == nil or character.Parent == nil then
             connection:Disconnect()
+            restoreGrip()
             character:SetAttribute("KsSwinging", nil)
             return
         end
@@ -90,6 +115,14 @@ local function playSwing(character: Model)
             motor.Transform = CFrame.Angles(angle, 0, 0)
         else
             motor.Transform = CFrame.Angles(0, 0, angle)
+        end
+        -- Hand tips over along the same whip profile…
+        if wrist ~= nil then
+            (wrist :: Motor6D).Transform = CFrame.Angles(angle * WRIST_RATIO, 0, 0)
+        end
+        -- …and the bat rocks in the hand
+        if grip ~= nil and gripOriginalC0 ~= nil then
+            (grip :: Weld).C0 = (gripOriginalC0 :: CFrame) * CFrame.Angles(angle * GRIP_RATIO, 0, 0)
         end
     end)
 end
