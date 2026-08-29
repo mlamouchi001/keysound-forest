@@ -26,7 +26,7 @@ local WALL_HEIGHT = 12
 local WALL_THICKNESS = 2
 local GATE_WIDTH = 14
 local BARRIER_TICK_SECONDS = 0.25
-local CLAIM_ZONE_SIZE = 14 -- outlined claim hitbox in front of the gate
+local CLAIM_ZONE_SIZE = Config.BASES.ClaimZoneSize -- outlined claim hitbox in front of the gate
 local CLAIM_TOUCH_DEBOUNCE = 0.5
 
 local rng = Random.new()

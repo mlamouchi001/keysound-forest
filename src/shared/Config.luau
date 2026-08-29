@@ -369,6 +369,8 @@ Config.BASES = {
     -- Footprint (incl. walls) used to keep floor tiles and key spawns out
     FootprintX = 52,
     FootprintZ = 68,
+    -- Outlined claim square in front of the gate (kept clear of tiles/spawns)
+    ClaimZoneSize = 14,
 }
 
 --------------------------------------------------------------------------------

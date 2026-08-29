@@ -50,4 +50,24 @@ function BaseLayout.GetCFrames(): { CFrame }
     return cframes
 end
 
+-- Where a base's claim square sits: centered in front of the gate, just past
+-- the walls (must match BaseService's zone construction)
+function BaseLayout.ClaimZoneCFrame(baseCFrame: CFrame): CFrame
+    local offset = Config.BASES.FootprintZ / 2 + Config.BASES.ClaimZoneSize / 2 + 2
+    return baseCFrame * CFrame.new(0, 0, -offset)
+end
+
+-- True when a world position lands inside any base's claim square (+margin);
+-- used to keep floor tiles and key spawns out of the zones
+function BaseLayout.IsInAnyClaimZone(position: Vector3, margin: number): boolean
+    local half = Config.BASES.ClaimZoneSize / 2 + margin
+    for _, baseCFrame in BaseLayout.GetCFrames() do
+        local offset = BaseLayout.ClaimZoneCFrame(baseCFrame):PointToObjectSpace(position)
+        if math.abs(offset.X) <= half and math.abs(offset.Z) <= half then
+            return true
+        end
+    end
+    return false
+end
+
 return BaseLayout

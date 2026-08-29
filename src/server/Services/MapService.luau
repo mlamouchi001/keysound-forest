@@ -84,7 +84,8 @@ local function buildKeyFloor(rng: Random, parent: Instance)
     local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
     for x = -half + pitch / 2, half - pitch / 2, pitch do
         for z = -half + pitch / 2, half - pitch / 2, pitch do
-            if insideAnyBase(Vector3.new(x, 0, z)) then
+            local tilePosition = Vector3.new(x, 0, z)
+            if insideAnyBase(tilePosition) or BaseLayout.IsInAnyClaimZone(tilePosition, 1) then
                 continue
             end
             local cap = makePart({

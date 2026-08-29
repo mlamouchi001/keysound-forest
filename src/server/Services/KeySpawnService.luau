@@ -56,7 +56,7 @@ local function collectSpawnPoints()
                     break
                 end
             end
-            if not insideBase then
+            if not insideBase and not BaseLayout.IsInAnyClaimZone(position, 3) then
                 table.insert(spawnPoints, position)
             end
         end
