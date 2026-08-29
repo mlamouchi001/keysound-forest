@@ -26,6 +26,8 @@ local WALL_HEIGHT = 12
 local WALL_THICKNESS = 2
 local GATE_WIDTH = 14
 local BARRIER_TICK_SECONDS = 0.25
+local CLAIM_ZONE_SIZE = 14 -- outlined claim hitbox in front of the gate
+local CLAIM_TOUCH_DEBOUNCE = 0.5
 
 local rng = Random.new()
 
@@ -33,6 +35,8 @@ export type BaseState = {
     model: Model,
     floor: Part,
     depositPad: Part,
+    claimSensor: Part,
+    claimOutline: { Part },
     barrierLever: Part,
     soundStation: Part,
     walls: { Part },
@@ -210,6 +214,42 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     depositPad.CFrame = cframe * CFrame.new(0, floorTop + 0.25, halfZ - 8)
     depositPad.Parent = model
 
+    -- Claim zone: an outlined square IN FRONT of the gate delimiting the
+    -- deposit hitbox. Walking into it with a carried key banks the key
+    -- automatically — no button.
+    local zoneCenter = CFrame.new(0, 0, -halfZ - WALL_THICKNESS - CLAIM_ZONE_SIZE / 2 - 2)
+    local claimOutline: { Part } = {}
+    local borderSpecs = {
+        { size = Vector3.new(CLAIM_ZONE_SIZE + 0.8, 0.3, 0.8), offset = Vector3.new(0, 0, -CLAIM_ZONE_SIZE / 2) },
+        { size = Vector3.new(CLAIM_ZONE_SIZE + 0.8, 0.3, 0.8), offset = Vector3.new(0, 0, CLAIM_ZONE_SIZE / 2) },
+        { size = Vector3.new(0.8, 0.3, CLAIM_ZONE_SIZE + 0.8), offset = Vector3.new(-CLAIM_ZONE_SIZE / 2, 0, 0) },
+        { size = Vector3.new(0.8, 0.3, CLAIM_ZONE_SIZE + 0.8), offset = Vector3.new(CLAIM_ZONE_SIZE / 2, 0, 0) },
+    }
+    for borderIndex, spec in borderSpecs do
+        local border = Instance.new("Part")
+        border.Name = `ClaimBorder_{borderIndex}`
+        border.Size = spec.size
+        border.Color = Color3.fromRGB(90, 90, 90)
+        border.Material = Enum.Material.Neon
+        border.Anchored = true
+        border.CanCollide = false
+        border.CFrame = cframe
+            * zoneCenter
+            * CFrame.new(spec.offset + Vector3.new(0, Config.MAP.KEYFLOOR.CapTopY + 0.15, 0))
+        border.Parent = model
+        table.insert(claimOutline, border)
+    end
+
+    local claimSensor = Instance.new("Part")
+    claimSensor.Name = "ClaimSensor"
+    claimSensor.Size = Vector3.new(CLAIM_ZONE_SIZE, 5, CLAIM_ZONE_SIZE)
+    claimSensor.Transparency = 1
+    claimSensor.Anchored = true
+    claimSensor.CanCollide = false
+    claimSensor.CFrame = cframe * zoneCenter * CFrame.new(0, Config.MAP.KEYFLOOR.CapTopY + 2.5, 0)
+    claimSensor.Parent = model
+    makeSign(claimSensor, "💰 CLAIM", Color3.fromRGB(120, 230, 150))
+
     -- Red LOCK disc on the floor of the central walkway: the owner steps on it
     -- (or presses E) to slam the barrier shut behind an intruder
     local barrierLever = Instance.new("Part")
@@ -274,6 +314,8 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         model = model,
         floor = floor,
         depositPad = depositPad,
+        claimSensor = claimSensor,
+        claimOutline = claimOutline,
         barrierLever = barrierLever,
         soundStation = soundStation,
         walls = { barrierDoor },
@@ -450,6 +492,8 @@ local function stealRandomKey(base: BaseState, actor: Player)
     DataService.Replicate(owner)
 end
 
+-- Bank vault prompt: theft only. The owner deposits by walking into the claim
+-- zone in front of the gate.
 local function onDepositTriggered(base: BaseState, player: Player)
     local root = getRoot(player)
     if root == nil then
@@ -463,13 +507,19 @@ local function onDepositTriggered(base: BaseState, player: Player)
         stealRandomKey(base, player)
         return
     end
+    notify(player, "Info", "Walk into the claim zone in front of your gate to bank a key.")
+end
 
-    local data = DataService.GetData(player)
-    if data == nil then
-        return
+-- Claim zone: automatic deposit when the OWNER walks in carrying a key.
+local function onClaimTouched(base: BaseState, player: Player)
+    if base.owner ~= player then
+        return -- silent for visitors
     end
     if not CarryService.IsCarrying(player) then
-        notify(player, "Info", "You are not carrying any key.")
+        return
+    end
+    local data = DataService.GetData(player)
+    if data == nil then
         return
     end
     if countKeys(data) >= Config.BASES.SlotCount then
@@ -571,6 +621,9 @@ local function assignBase(player: Player, _data: Types.ProfileData)
     base.model:SetAttribute("OwnerUserId", player.UserId)
     base.model:SetAttribute("OwnerName", player.DisplayName)
     base.depositPad.Color = Color3.fromRGB(80, 200, 120)
+    for _, border in base.claimOutline do
+        border.Color = Color3.fromRGB(80, 220, 120)
+    end
     updateBaseValue(base)
 
     baseOf[player] = base
@@ -591,6 +644,9 @@ local function releaseBase(player: Player)
     base.model:SetAttribute("BaseValue", nil)
     applyBarrierPhysics(base, false)
     base.depositPad.Color = Color3.fromRGB(90, 90, 90)
+    for _, border in base.claimOutline do
+        border.Color = Color3.fromRGB(90, 90, 90)
+    end
 end
 
 --------------------------------------------------------------------------------
@@ -602,13 +658,28 @@ function BaseService.Init()
 
     for _, base in bases do
         local depositPrompt = Instance.new("ProximityPrompt")
-        depositPrompt.ActionText = "Deposit / Steal"
+        depositPrompt.ActionText = "Steal key"
         depositPrompt.ObjectText = "Bank"
         depositPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
         depositPrompt.RequiresLineOfSight = false
         depositPrompt.Parent = base.depositPad
         depositPrompt.Triggered:Connect(function(player: Player)
             onDepositTriggered(base, player)
+        end)
+
+        -- Claim zone: automatic deposit on walk-in (debounced)
+        local lastClaimTouch = 0
+        base.claimSensor.Touched:Connect(function(hit: BasePart)
+            local now = os.clock()
+            if now - lastClaimTouch < CLAIM_TOUCH_DEBOUNCE then
+                return
+            end
+            local character = hit.Parent
+            local player = if character then Players:GetPlayerFromCharacter(character) else nil
+            if player ~= nil then
+                lastClaimTouch = now
+                onClaimTouched(base, player)
+            end
         end)
 
         local leverPrompt = Instance.new("ProximityPrompt")
