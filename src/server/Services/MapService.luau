@@ -13,11 +13,25 @@ local BaseLayout = require(script.Parent.Parent.Lib.BaseLayout)
 
 local TRUNK_COLOR = Color3.fromRGB(105, 78, 52)
 local TRUNK_COLOR_DARK = Color3.fromRGB(88, 64, 42)
-local LEAF_COLORS = {
-    Color3.fromRGB(58, 125, 62),
-    Color3.fromRGB(76, 145, 70),
-    Color3.fromRGB(46, 105, 58),
-    Color3.fromRGB(92, 138, 62),
+local BIRCH_TRUNK = Color3.fromRGB(214, 208, 196)
+local BIRCH_TRUNK_DARK = Color3.fromRGB(168, 162, 150)
+-- Broadleaf canopies: lively greens plus the odd warm autumn accent
+local BROADLEAF_COLORS = {
+    Color3.fromRGB(64, 132, 66),
+    Color3.fromRGB(82, 150, 72),
+    Color3.fromRGB(52, 112, 60),
+    Color3.fromRGB(104, 148, 62),
+    Color3.fromRGB(150, 128, 52), -- autumn accent
+}
+-- Conifers read darker and bluer than broadleaves
+local CONIFER_COLORS = {
+    Color3.fromRGB(38, 84, 56),
+    Color3.fromRGB(30, 92, 62),
+    Color3.fromRGB(44, 98, 70),
+}
+local BIRCH_LEAF_COLORS = {
+    Color3.fromRGB(118, 164, 78),
+    Color3.fromRGB(132, 172, 84),
 }
 local ROCK_COLOR = Color3.fromRGB(130, 130, 132)
 -- Colorful mechanical-keyboard look: pastel multicolor caps, dark letters
@@ -242,7 +256,8 @@ local function pickSpot(rng: Random, spacing: number?): Vector3?
 end
 
 --------------------------------------------------------------------------------
--- Trees: tapered trunks, layered organic canopies, two species
+-- Trees: curved tapered trunks with root flare, real branches carrying the
+-- foliage, three species (broadleaf / conifer / birch)
 --------------------------------------------------------------------------------
 
 local function jitterColor(rng: Random, color: Color3): Color3
@@ -254,78 +269,182 @@ local function jitterColor(rng: Random, color: Color3): Color3
     )
 end
 
-local function buildTrunk(rng: Random, position: Vector3, height: number, width: number, parent: Instance)
-    -- Two stacked cylinders, the lower one thicker: a simple taper
-    local lowerHeight = height * 0.45
+-- Cylinder whose length (local X) runs from `from` to `to`
+local function makeLimb(name: string, from: Vector3, to: Vector3, width: number, color: Color3, parent: Instance)
+    local length = (to - from).Magnitude
     makePart({
-        Name = "TrunkLower",
+        Name = name,
         Shape = Enum.PartType.Cylinder,
-        Size = Vector3.new(lowerHeight, width * 1.25, width * 1.25),
-        CFrame = CFrame.new(position + Vector3.new(0, lowerHeight / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2),
-        Color = TRUNK_COLOR_DARK,
+        Size = Vector3.new(length, width, width),
+        CFrame = CFrame.new(from:Lerp(to, 0.5), to) * CFrame.Angles(0, math.pi / 2, 0),
+        Color = color,
         Material = Enum.Material.Wood,
     }, parent)
-    local upperHeight = height * 0.6
-    local lean = rng:NextNumber(-0.05, 0.05)
+end
+
+-- Tapered trunk in 3 segments with an accumulating natural lean, plus a flare
+-- of surface roots. Returns the top position (canopies follow the lean).
+local function buildTrunk(
+    rng: Random,
+    position: Vector3,
+    height: number,
+    width: number,
+    color: Color3,
+    darkColor: Color3,
+    parent: Instance
+): Vector3
+    local leanX = rng:NextNumber(-0.09, 0.09)
+    local leanZ = rng:NextNumber(-0.09, 0.09)
+    local bottom = position
+    for segment = 1, 3 do
+        local segmentHeight = height * (if segment == 1 then 0.4 else 0.33)
+        -- The lean bends more with every segment, like a windswept trunk
+        local up = Vector3.new(leanX * segment, 1, leanZ * segment).Unit
+        local top = bottom + up * segmentHeight
+        local segmentWidth = width * (1.3 - (segment - 1) * 0.33)
+        makeLimb(
+            "Trunk",
+            bottom - up * 0.4, -- slight overlap hides the seams
+            top,
+            segmentWidth,
+            if segment == 1 then darkColor else jitterColor(rng, color),
+            parent
+        )
+        bottom = top
+    end
+
+    -- Root flare: short thick limbs half-buried around the base
+    local rootCount = 3
+    local rootPhase = rng:NextNumber(0, 2 * math.pi)
+    for root = 1, rootCount do
+        local angle = rootPhase + (root / rootCount) * 2 * math.pi + rng:NextNumber(-0.3, 0.3)
+        local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+        local from = position + Vector3.new(0, width * 0.9, 0)
+        local to = position + out * width * rng:NextNumber(1.4, 2) - Vector3.new(0, width * 0.5, 0)
+        makeLimb("Root", from, to, width * rng:NextNumber(0.5, 0.7), darkColor, parent)
+    end
+
+    return bottom
+end
+
+local function makeLeafBlob(rng: Random, center: Vector3, size: number, color: Color3, parent: Instance)
     makePart({
-        Name = "TrunkUpper",
-        Shape = Enum.PartType.Cylinder,
-        Size = Vector3.new(upperHeight, width, width),
-        CFrame = CFrame.new(position + Vector3.new(0, lowerHeight + upperHeight / 2 - 0.5, 0))
-            * CFrame.Angles(lean, 0, math.pi / 2 + lean),
-        Color = TRUNK_COLOR,
-        Material = Enum.Material.Wood,
+        Name = "Leaves",
+        Shape = Enum.PartType.Ball,
+        Size = Vector3.new(
+            size * rng:NextNumber(0.9, 1.1),
+            size * rng:NextNumber(0.6, 0.8),
+            size * rng:NextNumber(0.9, 1.1)
+        ),
+        CFrame = CFrame.new(center) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
+        Color = color,
+        Material = Enum.Material.Grass,
+        CanCollide = false,
     }, parent)
 end
 
 local function buildBroadleaf(rng: Random, position: Vector3, parent: Instance)
     local height = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight)
-    buildTrunk(rng, position, height, height * rng:NextNumber(0.08, 0.11), parent)
+    local trunkWidth = height * rng:NextNumber(0.08, 0.11)
+    local crownBase = buildTrunk(rng, position, height * 0.85, trunkWidth, TRUNK_COLOR, TRUNK_COLOR_DARK, parent)
 
-    local canopyCenter = position + Vector3.new(0, height, 0)
-    local canopySize = height * rng:NextNumber(0.6, 0.8)
-    local baseColor = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)]
-    for blob = 1, rng:NextInteger(4, 6) do
-        local blobSize = canopySize * rng:NextNumber(0.5, if blob == 1 then 1 else 0.8)
-        local offset = if blob == 1
-            then Vector3.zero
-            else Vector3.new(
-                rng:NextNumber(-canopySize / 2, canopySize / 2),
-                rng:NextNumber(-canopySize / 6, canopySize / 4),
-                rng:NextNumber(-canopySize / 2, canopySize / 2)
-            )
+    local canopySize = height * rng:NextNumber(0.62, 0.8)
+    local baseColor = BROADLEAF_COLORS[rng:NextInteger(1, #BROADLEAF_COLORS)]
+
+    -- Central mass: a big darker heart the branch tufts sit around, so the
+    -- canopy has depth instead of being a wall of one green
+    makeLeafBlob(
+        rng,
+        crownBase + Vector3.new(0, canopySize * 0.28, 0),
+        canopySize,
+        baseColor:Lerp(Color3.new(0, 0, 0), 0.18),
+        parent
+    )
+
+    -- Branches fork from just below the crown; each carries a lighter tuft
+    local branchCount = rng:NextInteger(3, 4)
+    local branchPhase = rng:NextNumber(0, 2 * math.pi)
+    for branch = 1, branchCount do
+        local angle = branchPhase + (branch / branchCount) * 2 * math.pi + rng:NextNumber(-0.4, 0.4)
+        local out = Vector3.new(math.cos(angle), rng:NextNumber(0.7, 1.2), math.sin(angle)).Unit
+        local from = crownBase - Vector3.new(0, height * 0.12, 0)
+        local to = from + out * canopySize * rng:NextNumber(0.45, 0.62)
+        makeLimb("Branch", from, to, trunkWidth * rng:NextNumber(0.32, 0.45), TRUNK_COLOR, parent)
+        makeLeafBlob(
+            rng,
+            to + out * canopySize * 0.12,
+            canopySize * rng:NextNumber(0.5, 0.68),
+            jitterColor(rng, baseColor),
+            parent
+        )
+    end
+
+    -- Sunlit top tuft, one shade lighter
+    makeLeafBlob(
+        rng,
+        crownBase + Vector3.new(0, canopySize * 0.62, 0),
+        canopySize * rng:NextNumber(0.5, 0.62),
+        baseColor:Lerp(Color3.new(1, 1, 1), 0.12),
+        parent
+    )
+end
+
+local function buildConifer(rng: Random, position: Vector3, parent: Instance)
+    local height = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight) * 1.2
+    local trunkWidth = height * 0.055
+    buildTrunk(rng, position, height * 0.92, trunkWidth, TRUNK_COLOR, TRUNK_COLOR_DARK, parent)
+
+    -- Dense stack of flattened, slightly offset discs tapering to a spire:
+    -- reads as fir tiers rather than a blobby totem
+    local layers = rng:NextInteger(6, 7)
+    local layerBottom = height * 0.28
+    local layerSpan = height * 0.78
+    local baseColor = CONIFER_COLORS[rng:NextInteger(1, #CONIFER_COLORS)]
+    for layer = 1, layers do
+        local t = (layer - 1) / (layers - 1)
+        local width = height * 0.5 * (1 - t * 0.82)
+        local sway = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * width * 0.08
         makePart({
-            Name = "Leaves",
+            Name = "Needles",
             Shape = Enum.PartType.Ball,
-            Size = Vector3.new(blobSize, blobSize * rng:NextNumber(0.65, 0.85), blobSize),
-            CFrame = CFrame.new(canopyCenter + offset),
-            Color = jitterColor(rng, baseColor),
+            Size = Vector3.new(width, width * 0.42, width),
+            CFrame = CFrame.new(position + sway + Vector3.new(0, layerBottom + layerSpan * t, 0)),
+            -- Lower tiers darker (shade), upper tiers lighter (sun)
+            Color = jitterColor(rng, baseColor:Lerp(Color3.new(1, 1, 1), t * 0.14)),
             Material = Enum.Material.Grass,
             CanCollide = false,
         }, parent)
     end
+    -- Spire tip
+    makePart({
+        Name = "Needles",
+        Shape = Enum.PartType.Ball,
+        Size = Vector3.new(height * 0.08, height * 0.14, height * 0.08),
+        CFrame = CFrame.new(position + Vector3.new(0, layerBottom + layerSpan + height * 0.05, 0)),
+        Color = baseColor:Lerp(Color3.new(1, 1, 1), 0.16),
+        Material = Enum.Material.Grass,
+        CanCollide = false,
+    }, parent)
 end
 
-local function buildConifer(rng: Random, position: Vector3, parent: Instance)
-    local height = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight) * 1.15
-    buildTrunk(rng, position, height, height * 0.06, parent)
+local function buildBirch(rng: Random, position: Vector3, parent: Instance)
+    local height = rng:NextNumber(Config.MAP.TreeMinHeight, Config.MAP.TreeMaxHeight) * 0.85
+    local trunkWidth = height * rng:NextNumber(0.05, 0.065)
+    local crownBase = buildTrunk(rng, position, height, trunkWidth, BIRCH_TRUNK, BIRCH_TRUNK_DARK, parent)
 
-    local layers = rng:NextInteger(4, 5)
-    local layerBottom = height * 0.35
-    local layerSpan = height * 0.8
-    local baseColor = LEAF_COLORS[rng:NextInteger(1, #LEAF_COLORS)]
-    for layer = 1, layers do
-        local t = (layer - 1) / layers
-        local width = height * 0.55 * (1 - t * 0.7)
-        makePart({
-            Name = "Needles",
-            Shape = Enum.PartType.Ball,
-            Size = Vector3.new(width, width * 0.45, width),
-            CFrame = CFrame.new(position + Vector3.new(0, layerBottom + layerSpan * t, 0)),
-            Color = jitterColor(rng, baseColor),
-            Material = Enum.Material.Grass,
-            CanCollide = false,
-        }, parent)
+    local baseColor = BIRCH_LEAF_COLORS[rng:NextInteger(1, #BIRCH_LEAF_COLORS)]
+    local canopySize = height * rng:NextNumber(0.42, 0.55)
+    -- Airy, small paired tufts high on the trunk
+    makeLeafBlob(rng, crownBase + Vector3.new(0, canopySize * 0.2, 0), canopySize, baseColor, parent)
+    for _ = 1, 2 do
+        local out = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.3, 0.8), rng:NextNumber(-1, 1)).Unit
+        makeLeafBlob(
+            rng,
+            crownBase + out * canopySize * 0.45,
+            canopySize * rng:NextNumber(0.5, 0.7),
+            jitterColor(rng, baseColor),
+            parent
+        )
     end
 end
 
@@ -360,8 +479,11 @@ function MapService.Init()
         local spot = pickSpot(rng, Config.MAP.TreeSpacing)
         if spot ~= nil then
             table.insert(treeSpots, spot)
-            if rng:NextNumber() < 0.4 then
+            local species = rng:NextNumber()
+            if species < 0.35 then
                 buildConifer(rng, spot, forest)
+            elseif species < 0.5 then
+                buildBirch(rng, spot, forest)
             else
                 buildBroadleaf(rng, spot, forest)
             end
