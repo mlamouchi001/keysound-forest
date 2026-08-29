@@ -201,6 +201,9 @@ Config.ECONOMY = {
     -- Server luck: Rare+ spawn weights scale with the highest rebirth count
     -- among online players (+20% per rebirth)
     LuckPerRebirth = 0.2,
+    -- Selling a stored key pays this fraction of its rarity basePrice
+    -- (below 1 so buy->sell can never be a free reroll loop)
+    SellRatio = 0.6,
 }
 
 --------------------------------------------------------------------------------

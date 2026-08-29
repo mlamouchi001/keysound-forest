@@ -116,7 +116,7 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
         swatch.Parent = row
 
         local label = Instance.new("TextLabel")
-        label.Size = UDim2.new(1, -110, 1, 0)
+        label.Size = UDim2.new(1, -170, 1, 0)
         label.Position = UDim2.fromOffset(24, 0)
         label.BackgroundTransparency = 1
         label.TextXAlignment = Enum.TextXAlignment.Left
@@ -127,8 +127,8 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
         label.Parent = row
 
         local equipButton = Instance.new("TextButton")
-        equipButton.Size = UDim2.fromOffset(76, ROW_HEIGHT - 12)
-        equipButton.Position = UDim2.new(1, -82, 0, 6)
+        equipButton.Size = UDim2.fromOffset(64, ROW_HEIGHT - 12)
+        equipButton.Position = UDim2.new(1, -140, 0, 6)
         equipButton.TextScaled = true
         equipButton.Font = Enum.Font.GothamBold
         equipButton.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -145,6 +145,41 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
             else
                 Remotes.EquipKey:FireServer(keyInstance.instanceId)
             end
+        end)
+
+        -- Sell for coins: two taps (the first arms a red "Sûr ?" confirm so a
+        -- stray tap can't wipe a Legendary). The server re-validates anyway.
+        local sellPrice = math.floor(rarity.basePrice * Config.ECONOMY.SellRatio)
+        local sellButton = Instance.new("TextButton")
+        sellButton.Size = UDim2.fromOffset(66, ROW_HEIGHT - 12)
+        sellButton.Position = UDim2.new(1, -72, 0, 6)
+        sellButton.TextScaled = true
+        sellButton.Font = Enum.Font.GothamBold
+        sellButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        sellButton.BackgroundColor3 = Color3.fromRGB(160, 120, 40)
+        sellButton.Text = `💰 {sellPrice}`
+        local sellCorner = Instance.new("UICorner")
+        sellCorner.CornerRadius = UDim.new(0, 8)
+        sellCorner.Parent = sellButton
+        sellButton.Parent = row
+
+        local armed = false
+        sellButton.Activated:Connect(function()
+            if not armed then
+                armed = true
+                sellButton.Text = "Sûr ?"
+                sellButton.BackgroundColor3 = Color3.fromRGB(190, 60, 50)
+                task.delay(2, function()
+                    if armed and sellButton.Parent ~= nil then
+                        armed = false
+                        sellButton.Text = `💰 {sellPrice}`
+                        sellButton.BackgroundColor3 = Color3.fromRGB(160, 120, 40)
+                    end
+                end)
+                return
+            end
+            armed = false
+            Remotes.SellKey:FireServer(keyInstance.instanceId)
         end)
 
         row.Parent = list
