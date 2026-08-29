@@ -221,6 +221,10 @@ Config.MELEE = {
     Cooldown = 1.5,
     SwingSoundId = SND.Slash, -- local swing feedback on the attacker's client
     SwingPitch = 1.2,
+    -- A hit LAUNCHES the victim: away from the attacker and up in the air
+    KnockbackHorizontal = 45,
+    KnockbackUp = 65,
+    KnockbackSeconds = 0.25,
 }
 
 --------------------------------------------------------------------------------

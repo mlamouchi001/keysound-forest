@@ -440,9 +440,10 @@ function CarryService.TryMelee(attacker: Player)
         character:SetAttribute("KsSwing", (if typeof(swingCount) == "number" then swingCount else 0) + 1)
     end
 
+    -- ANY player in range can be hit (not just carriers): nearest one wins
     local bestVictim: Player? = nil
     local bestDistance = Config.MELEE.Range
-    for victim, _ in carried do
+    for _, victim in Players:GetPlayers() do
         if victim ~= attacker then
             local victimRoot = getRoot(victim)
             if victimRoot ~= nil then
@@ -456,8 +457,29 @@ function CarryService.TryMelee(attacker: Player)
     end
 
     if bestVictim ~= nil then
-        CarryService.ForceDrop(bestVictim)
-        notify(attacker, "Success", `You knocked the key out of {bestVictim.DisplayName}'s hands!`)
+        local victimRoot = getRoot(bestVictim)
+        if victimRoot ~= nil then
+            -- Launch the victim into the air, away from the attacker. The
+            -- replicated BodyVelocity is simulated by the victim's own client,
+            -- so the knockback works despite character network ownership.
+            local direction = victimRoot.Position - attackerRoot.Position
+            local flat = Vector3.new(direction.X, 0, direction.Z)
+            local away = if flat.Magnitude > 0.1 then flat.Unit else attackerRoot.CFrame.LookVector
+            local launch = Instance.new("BodyVelocity")
+            launch.Velocity = away * Config.MELEE.KnockbackHorizontal + Vector3.new(0, Config.MELEE.KnockbackUp, 0)
+            launch.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+            launch.Parent = victimRoot
+            task.delay(Config.MELEE.KnockbackSeconds, function()
+                launch:Destroy()
+            end)
+        end
+
+        local droppedKey = CarryService.ForceDrop(bestVictim)
+        if droppedKey then
+            notify(attacker, "Success", `You knocked the key out of {bestVictim.DisplayName}'s hands!`)
+        else
+            notify(attacker, "Success", `{bestVictim.DisplayName} went flying!`)
+        end
     end
 end
 
