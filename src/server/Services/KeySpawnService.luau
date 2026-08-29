@@ -161,7 +161,8 @@ local function onBuyTriggered(part: Part, player: Player)
     part:SetAttribute("Sold", true)
     data.Coins -= price
     data.Stats.KeysBought += 1
-    if not CarryService.Give(player, keyId) then
+    local letter = part:GetAttribute("Letter")
+    if not CarryService.Give(player, keyId, nil, if typeof(letter) == "string" then letter else nil) then
         -- Should not happen (checked above); refund defensively.
         data.Coins += price
         data.Stats.KeysBought -= 1
@@ -220,6 +221,9 @@ local function spawnKey()
     cap.CFrame = part.CFrame * CFrame.new(0, 0.75, 0)
     cap.Parent = part
 
+    -- Random letter, stamped once and kept for this copy's whole life
+    local letter = string.char(rng:NextInteger(65, 90))
+    part:SetAttribute("Letter", letter)
     local luminance = rarity.color.R * 0.3 + rarity.color.G * 0.6 + rarity.color.B * 0.1
     local letterGui = Instance.new("SurfaceGui")
     letterGui.Face = Enum.NormalId.Top
@@ -230,7 +234,7 @@ local function spawnKey()
     letterLabel.Font = Enum.Font.GothamBlack
     letterLabel.TextScaled = true
     letterLabel.TextColor3 = if luminance < 0.4 then Color3.fromRGB(240, 240, 240) else Color3.fromRGB(40, 40, 45)
-    letterLabel.Text = string.char(rng:NextInteger(65, 90)) -- random A-Z
+    letterLabel.Text = letter
     letterLabel.Parent = letterGui
     letterGui.Parent = cap
 

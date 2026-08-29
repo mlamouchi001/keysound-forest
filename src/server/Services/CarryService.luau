@@ -21,6 +21,8 @@ type ArmJoint = { motor: Motor6D, originalC0: CFrame }
 export type CarriedKey = {
     instanceId: string,
     keyId: string,
+    -- cosmetic letter stamped on this copy, kept for its whole life
+    letter: string,
     -- keycap welded above the carrier's head ("CarriedKey")
     part: BasePart?,
     -- shoulder joints rotated into the arms-up carry pose (restored on release)
@@ -33,6 +35,26 @@ local carried: { [Player]: CarriedKey } = {}
 local meleeLastUse: { [number]: number } = {}
 local dropLastUse: { [number]: number } = {}
 local DROP_COOLDOWN = 1
+
+local rng = Random.new()
+
+-- Letter stamp on a keycap's top face, contrast-checked against the cap color
+local function addLetterGui(cap: BasePart, letter: string, capColor: Color3)
+    local luminance = capColor.R * 0.3 + capColor.G * 0.6 + capColor.B * 0.1
+    local gui = Instance.new("SurfaceGui")
+    gui.Name = "LetterGui"
+    gui.Face = Enum.NormalId.Top
+    gui.CanvasSize = Vector2.new(100, 100)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.Font = Enum.Font.GothamBlack
+    label.TextScaled = true
+    label.TextColor3 = if luminance < 0.4 then Color3.fromRGB(240, 240, 240) else Color3.fromRGB(40, 40, 45)
+    label.Text = letter
+    label.Parent = gui
+    gui.Parent = cap
+end
 local droppedFolder: Folder
 
 local CarryService = {}
@@ -61,7 +83,7 @@ end
 --------------------------------------------------------------------------------
 
 -- Keycap held OVERHEAD: welded to the carrier's root, arms raised client-side
-local function buildCarriedPart(keyDef: Types.KeyDef, instanceId: string, root: BasePart): BasePart
+local function buildCarriedPart(keyDef: Types.KeyDef, instanceId: string, root: BasePart, letter: string): BasePart
     local rarity = Config.RarityByName[keyDef.rarity]
 
     local part = Instance.new("Part")
@@ -88,6 +110,7 @@ local function buildCarriedPart(keyDef: Types.KeyDef, instanceId: string, root: 
     capWeld.Part1 = cap
     capWeld.C0 = CFrame.new(0, 0.55, 0)
     capWeld.Parent = cap
+    addLetterGui(cap, letter, rarity.color)
 
     part.CFrame = root.CFrame * CFrame.new(0, 4.4, 0)
     local weld = Instance.new("Weld")
@@ -159,8 +182,9 @@ end
 
 -- Put a key in the player's hand. instanceId is generated here for brand-new
 -- keys (forest purchase) or passed through for keys taken out of a base (theft)
--- and floor pickups. Returns false if the player's hands are full.
-function CarryService.Give(player: Player, keyId: string, existingInstanceId: string?): boolean
+-- and floor pickups; the copy's letter travels with it (random if unknown).
+-- Returns false if the player's hands are full.
+function CarryService.Give(player: Player, keyId: string, existingInstanceId: string?, letter: string?): boolean
     if carried[player] ~= nil then
         return false -- Config.CARRY.MaxCarried == 1
     end
@@ -170,17 +194,18 @@ function CarryService.Give(player: Player, keyId: string, existingInstanceId: st
     end
 
     local instanceId = existingInstanceId or HttpService:GenerateGUID(false)
+    local keyLetter = letter or string.char(rng:NextInteger(65, 90))
     local part: BasePart? = nil
     local armJoints: { ArmJoint } = {}
     local root = getRoot(player)
     local character = player.Character
     if root ~= nil and character ~= nil then
-        local newPart = buildCarriedPart(keyDef, instanceId, root)
+        local newPart = buildCarriedPart(keyDef, instanceId, root, keyLetter)
         newPart.Parent = character
         part = newPart
         armJoints = raiseArms(character)
     end
-    carried[player] = { instanceId = instanceId, keyId = keyId, part = part, armJoints = armJoints }
+    carried[player] = { instanceId = instanceId, keyId = keyId, letter = keyLetter, part = part, armJoints = armJoints }
     return true
 end
 
@@ -225,9 +250,35 @@ local function onPickupTriggered(part: Part, player: Player)
     if typeof(keyId) ~= "string" or typeof(instanceId) ~= "string" then
         return
     end
+    local letterAttribute = part:GetAttribute("Letter")
+    local letter = if typeof(letterAttribute) == "string" then letterAttribute else nil
+
+    -- A voluntarily dropped key goes back on sale: pay its price to reclaim it
+    local price = part:GetAttribute("Price")
+    if typeof(price) == "number" and price > 0 then
+        local data = DataService.GetData(player)
+        if data == nil then
+            return
+        end
+        if data.Coins < price then
+            notify(player, "Error", `Not enough coins ({price} needed).`)
+            return
+        end
+        part:SetAttribute("Claimed", true)
+        data.Coins -= price
+        if CarryService.Give(player, keyId, instanceId, letter) then
+            part:Destroy()
+            DataService.Replicate(player)
+            notify(player, "Success", `You bought back {Config.SOUNDS[keyId].name}!`)
+        else
+            data.Coins += price -- defensive revert
+            part:SetAttribute("Claimed", nil)
+        end
+        return
+    end
 
     part:SetAttribute("Claimed", true)
-    if CarryService.Give(player, keyId, instanceId) then
+    if CarryService.Give(player, keyId, instanceId, letter) then
         part:Destroy()
         notify(player, "Success", `You picked up {Config.SOUNDS[keyId].name}!`)
     else
@@ -235,7 +286,7 @@ local function onPickupTriggered(part: Part, player: Player)
     end
 end
 
-local function spawnDroppedKey(entry: CarriedKey, position: Vector3)
+local function spawnDroppedKey(entry: CarriedKey, position: Vector3, forSale: boolean)
     local keyDef = Config.SOUNDS[entry.keyId]
     local rarity = Config.RarityByName[keyDef.rarity]
 
@@ -249,9 +300,13 @@ local function spawnDroppedKey(entry: CarriedKey, position: Vector3)
     part:SetAttribute("KeyId", entry.keyId)
     part:SetAttribute("InstanceId", entry.instanceId)
     part:SetAttribute("Rarity", keyDef.rarity)
+    part:SetAttribute("Letter", entry.letter)
+    -- A voluntarily dropped key must be bought back at its rarity price
+    part:SetAttribute("Price", if forSale then rarity.basePrice else 0)
+    addLetterGui(part, entry.letter, rarity.color)
 
     local prompt = Instance.new("ProximityPrompt")
-    prompt.ActionText = "Pick up"
+    prompt.ActionText = if forSale then `Buy ({rarity.basePrice})` else "Pick up"
     prompt.ObjectText = keyDef.name
     prompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
     prompt.RequiresLineOfSight = false
@@ -280,17 +335,22 @@ local function spawnDroppedKey(entry: CarriedKey, position: Vector3)
     end)
 end
 
--- Force the player's carried key onto the ground (melee/sniper hit, death).
+-- Force the player's carried key onto the ground (melee/sniper hit, death,
+-- or a voluntary drop — voluntary drops go back ON SALE at the key's price).
 -- The drop position is the SERVER-side character position, never client input.
-function CarryService.ForceDrop(victim: Player): boolean
+function CarryService.ForceDrop(victim: Player, forSale: boolean?): boolean
     local entry = CarryService.TakeCarried(victim)
     if entry == nil then
         return false
     end
     local root = getRoot(victim)
     local position = if root then root.Position else Vector3.zero
-    spawnDroppedKey(entry, position)
-    notify(victim, "Theft", `You dropped {Config.SOUNDS[entry.keyId].name}!`)
+    spawnDroppedKey(entry, position, forSale == true)
+    if forSale == true then
+        notify(victim, "Info", `{Config.SOUNDS[entry.keyId].name} is on the ground — buy it back to reclaim it.`)
+    else
+        notify(victim, "Theft", `You dropped {Config.SOUNDS[entry.keyId].name}!`)
+    end
     return true
 end
 
@@ -362,7 +422,7 @@ function CarryService.Init()
             return
         end
         dropLastUse[player.UserId] = now
-        CarryService.ForceDrop(player)
+        CarryService.ForceDrop(player, true) -- voluntary: goes back on sale
     end)
 
     Players.PlayerAdded:Connect(function(player)
@@ -390,6 +450,7 @@ function CarryService.Init()
                 instanceId = entry.instanceId,
                 keyId = entry.keyId,
                 obtainedAt = os.time(),
+                letter = entry.letter,
             }
         elseif isTheRarest(entry.keyId) then
             -- Could not be banked: the single copy is destroyed, free the

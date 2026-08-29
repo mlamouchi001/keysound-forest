@@ -474,7 +474,7 @@ local function stealRandomKey(base: BaseState, actor: Player)
     if ownerData.EquippedInstanceId == target.instanceId then
         ownerData.EquippedInstanceId = nil
     end
-    if not CarryService.Give(actor, target.keyId, target.instanceId) then
+    if not CarryService.Give(actor, target.keyId, target.instanceId, target.letter) then
         ownerData.Keys[target.instanceId] = target -- defensive revert
         return
     end
@@ -536,6 +536,7 @@ local function onClaimTouched(base: BaseState, player: Player)
         instanceId = entry.instanceId,
         keyId = entry.keyId,
         obtainedAt = os.time(),
+        letter = entry.letter,
     }
     updateBaseValue(base)
     DataService.Replicate(player)

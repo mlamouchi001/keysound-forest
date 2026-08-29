@@ -64,6 +64,8 @@ export type KeyInstance = {
     instanceId: string,
     keyId: string,
     obtainedAt: number,
+    -- cosmetic random letter stamped on this copy's keycap, kept for life
+    letter: string?,
 }
 
 export type PlayerStats = {
