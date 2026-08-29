@@ -676,6 +676,67 @@ local function buildMushrooms(rng: Random, position: Vector3, parent: Instance)
 end
 
 --------------------------------------------------------------------------------
+-- Template trees: when the user drops realistic Toolbox tree models into
+-- assets/trees/ (synced to ReplicatedStorage.TreeTemplates), the forest is
+-- built by cloning THEM — the procedural species above become the fallback.
+--------------------------------------------------------------------------------
+
+-- Accepts either individual tree Models or a whole pack Model (a Model whose
+-- direct children are themselves several Models): packs are unwrapped
+local function collectTreeTemplates(): { Model }
+    local folder = ReplicatedStorage:FindFirstChild("TreeTemplates")
+    if folder == nil then
+        return {}
+    end
+    local templates: { Model } = {}
+    for _, child in folder:GetChildren() do
+        if not child:IsA("Model") then
+            continue
+        end
+        local subModels: { Model } = {}
+        local hasDirectParts = false
+        for _, grandChild in child:GetChildren() do
+            if grandChild:IsA("Model") then
+                table.insert(subModels, grandChild)
+            elseif grandChild:IsA("BasePart") then
+                hasDirectParts = true
+            end
+        end
+        if #subModels >= 2 and not hasDirectParts then
+            for _, subModel in subModels do
+                table.insert(templates, subModel)
+            end
+        else
+            table.insert(templates, child)
+        end
+    end
+    return templates
+end
+
+local function placeTemplateTree(rng: Random, template: Model, position: Vector3, parent: Instance)
+    local clone = template:Clone()
+    for _, descendant in clone:GetDescendants() do
+        if descendant:IsA("BasePart") then
+            descendant.Anchored = true
+        elseif descendant:IsA("BaseScript") or descendant:IsA("ModuleScript") then
+            descendant:Destroy() -- NEVER run code smuggled inside Toolbox models
+        end
+    end
+
+    -- Normalize to the forest's height range regardless of authored scale
+    local _, boxSize = clone:GetBoundingBox()
+    local targetHeight = rng:NextNumber(Config.MAP.TreeMinHeight * 1.2, Config.MAP.TreeMaxHeight * 1.15)
+    clone:ScaleTo(clone:GetScale() * targetHeight / math.max(boxSize.Y, 0.1))
+
+    -- Random yaw, then drop the bounding box's underside onto the ground
+    local pivot = clone:GetPivot()
+    clone:PivotTo(CFrame.new(pivot.Position) * CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0) * pivot.Rotation)
+    local boxCFrame, scaledSize = clone:GetBoundingBox()
+    clone:PivotTo(clone:GetPivot() + (position + Vector3.new(0, scaledSize.Y / 2, 0)) - boxCFrame.Position)
+    clone.Parent = parent
+end
+
+--------------------------------------------------------------------------------
 -- Lifecycle
 --------------------------------------------------------------------------------
 
@@ -693,19 +754,24 @@ function MapService.Init()
     -- Trees are planted just below the CAP surface (not the slab): burying
     -- them 1.2 studs deep was hiding the root flare inside the keycaps
     local treeGroundY = Config.MAP.KEYFLOOR.CapTopY - 0.3
+    local templates = collectTreeTemplates()
     for _ = 1, Config.MAP.TreeCount do
         local spot = pickSpot(rng, Config.MAP.TreeSpacing)
         if spot ~= nil then
             table.insert(treeSpots, spot)
             local plantAt = Vector3.new(spot.X, treeGroundY, spot.Z)
-            local species = rng:NextNumber()
-            if species < 0.35 then
-                buildConifer(rng, plantAt, forest)
-            elseif species < 0.5 then
-                buildBirch(rng, plantAt, forest)
+            if #templates > 0 then
+                placeTemplateTree(rng, templates[rng:NextInteger(1, #templates)], plantAt, forest)
             else
-                -- ~8% of broadleaves are ancient giants: forest landmarks
-                buildBroadleaf(rng, plantAt, forest, rng:NextNumber() < 0.08)
+                local species = rng:NextNumber()
+                if species < 0.35 then
+                    buildConifer(rng, plantAt, forest)
+                elseif species < 0.5 then
+                    buildBirch(rng, plantAt, forest)
+                else
+                    -- ~8% of broadleaves are ancient giants: forest landmarks
+                    buildBroadleaf(rng, plantAt, forest, rng:NextNumber() < 0.08)
+                end
             end
         end
     end
