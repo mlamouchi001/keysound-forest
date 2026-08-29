@@ -7,6 +7,8 @@
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -71,6 +73,115 @@ local function recipeText(recipe: Types.RecipeDef): string
     end
     local output = Config.SOUNDS[recipe.outputKeyId]
     return `{table.concat(parts, " + ")} → {output.name}`
+end
+
+--------------------------------------------------------------------------------
+-- Dome preview: the selected recipe's ingredient keys float inside the glass
+-- dome ("bocal") on top of MY base's fuse machine, slowly orbiting. Purely
+-- client-local rendering.
+--------------------------------------------------------------------------------
+
+local domeKeys: { BasePart } = {}
+local domeSpin: RBXScriptConnection? = nil
+
+local function clearDome()
+    if domeSpin ~= nil then
+        (domeSpin :: RBXScriptConnection):Disconnect()
+        domeSpin = nil
+    end
+    for _, part in domeKeys do
+        part:Destroy()
+    end
+    domeKeys = {}
+end
+
+local function findMyDome(): BasePart?
+    local basesFolder = Workspace:FindFirstChild("Bases")
+    if basesFolder == nil then
+        return nil
+    end
+    for _, child in basesFolder:GetChildren() do
+        if child:IsA("Model") and child:GetAttribute("OwnerUserId") == Players.LocalPlayer.UserId then
+            local machine = child:FindFirstChild("Cauldron")
+            local dome = if machine then machine:FindFirstChild("Dome") else nil
+            if dome ~= nil and dome:IsA("BasePart") then
+                return dome
+            end
+        end
+    end
+    return nil
+end
+
+local function updateDome(snapshot: Types.ProfileSnapshot)
+    clearDome()
+    local recipe = if selectedRecipeId then Config.RecipeById[selectedRecipeId :: string] else nil
+    if recipe == nil then
+        return
+    end
+    local inputs = pickInputs(snapshot, recipe)
+    local dome = findMyDome()
+    if inputs == nil or dome == nil then
+        return
+    end
+
+    local keysById: { [string]: Types.KeyInstance } = {}
+    for _, keyInstance in snapshot.Keys do
+        keysById[keyInstance.instanceId] = keyInstance
+    end
+
+    for _, instanceId in inputs do
+        local keyInstance = keysById[instanceId]
+        local keyDef = if keyInstance then Config.SOUNDS[keyInstance.keyId] else nil
+        if keyDef == nil then
+            continue
+        end
+        local rarity = Config.RarityByName[keyDef.rarity]
+
+        local mini = Instance.new("Part")
+        mini.Name = "KsDomeKey"
+        mini.Size = Vector3.new(1.2, 0.35, 1.2)
+        mini.Color = rarity.color
+        mini.Material = Enum.Material.SmoothPlastic
+        mini.Anchored = true
+        mini.CanCollide = false
+        mini.CFrame = CFrame.new(dome.Position)
+
+        if keyInstance.letter ~= nil then
+            local gui = Instance.new("SurfaceGui")
+            gui.Face = Enum.NormalId.Top
+            gui.CanvasSize = Vector2.new(60, 60)
+            local letter = Instance.new("TextLabel")
+            letter.Size = UDim2.fromScale(1, 1)
+            letter.BackgroundTransparency = 1
+            letter.Font = Enum.Font.GothamBlack
+            letter.TextScaled = true
+            letter.TextColor3 = Color3.fromRGB(40, 40, 45)
+            letter.Text = keyInstance.letter :: string
+            letter.Parent = gui
+            gui.Parent = mini
+        end
+
+        mini.Parent = Workspace
+        table.insert(domeKeys, mini)
+    end
+
+    -- Slow orbit inside the dome
+    local angle = 0
+    domeSpin = RunService.Heartbeat:Connect(function(deltaTime: number)
+        if dome.Parent == nil then
+            clearDome()
+            return
+        end
+        angle += deltaTime * 1.1
+        local count = #domeKeys
+        for index, part in domeKeys do
+            local offsetAngle = angle + (index - 1) / count * 2 * math.pi
+            local bob = math.sin(angle * 2 + index) * 0.25
+            part.CFrame = CFrame.new(
+                dome.Position + Vector3.new(math.cos(offsetAngle) * 1.1, bob, math.sin(offsetAngle) * 1.1)
+            ) * CFrame.Angles(0, offsetAngle, math.rad(10))
+        end
+    end)
 end
 
 -- No toggle button: the panel opens by interacting with any cauldron in the
@@ -207,6 +318,9 @@ local function rebuild(list: ScrollingFrame, snapshot: Types.ProfileSnapshot)
 
         row.Parent = list
     end
+
+    -- Reflect the selection inside the machine's glass dome
+    updateDome(snapshot)
 end
 
 function CauldronUI.Start()
