@@ -39,9 +39,12 @@ function BaseLayout.GetCFrames(): { CFrame }
         end
         if farEnough then
             table.insert(positions, position)
-            -- Face the center with a random jitter so the layout feels organic
-            local yawJitter = rng:NextNumber(-0.45, 0.45)
-            local cframe = CFrame.lookAt(position, Vector3.new(0, position.Y, 0)) * CFrame.Angles(0, yawJitter, 0)
+            -- Gate faces the map center, snapped to the nearest 90°: base
+            -- footprints stay axis-aligned so the floor keycaps can be CUT
+            -- into clean rectangular pieces along their edges (MapService)
+            local yaw = math.atan2(position.X, position.Z)
+            local snappedYaw = math.round(yaw / (math.pi / 2)) * (math.pi / 2)
+            local cframe = CFrame.new(position) * CFrame.Angles(0, snappedYaw, 0)
             table.insert(cframes, cframe)
         end
     end

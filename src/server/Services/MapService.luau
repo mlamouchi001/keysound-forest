@@ -48,87 +48,81 @@ end
 -- Keyboard floor: the whole play area is paved with keycap tiles
 --------------------------------------------------------------------------------
 
--- No-tile areas: the base footprints and the claim squares. Tiles that only
--- PARTIALLY overlap one are CUT: subdivided into smaller caps, keeping the
--- pieces outside and dropping the pieces inside, so the keyboard hugs the
--- edges cleanly.
-type ExclusionRect = { cframe: CFrame, halfX: number, halfZ: number }
+-- No-tile areas: the base footprints and the claim squares (axis-aligned —
+-- BaseLayout snaps base orientations to 90°). A keycap that overlaps one is
+-- CUT: it keeps its grid cell but loses exactly the overlapping slice, so the
+-- keyboard shows truncated keys hugging the edges — not clusters of mini caps.
+type Aabb = { minX: number, maxX: number, minZ: number, maxZ: number }
 
-local exclusionRects: { ExclusionRect } = {}
+local exclusions: { Aabb } = {}
 
-local function buildExclusionRects()
+local function addExclusion(cframe: CFrame, halfX: number, halfZ: number)
+    -- Cardinal orientations only: swap the extents for 90°/270° bases
+    local alignedZ = math.abs(cframe.LookVector.Z) > 0.5
+    local hx = if alignedZ then halfX else halfZ
+    local hz = if alignedZ then halfZ else halfX
+    local position = cframe.Position
+    table.insert(exclusions, {
+        minX = position.X - hx,
+        maxX = position.X + hx,
+        minZ = position.Z - hz,
+        maxZ = position.Z + hz,
+    })
+end
+
+local function buildExclusions()
     for _, baseCFrame in BaseLayout.GetCFrames() do
-        table.insert(exclusionRects, {
-            cframe = baseCFrame,
-            halfX = Config.BASES.FootprintX / 2,
-            halfZ = Config.BASES.FootprintZ / 2,
-        })
+        addExclusion(baseCFrame, Config.BASES.FootprintX / 2, Config.BASES.FootprintZ / 2)
         local zoneHalf = Config.BASES.ClaimZoneSize / 2 + 0.5
-        table.insert(exclusionRects, {
-            cframe = BaseLayout.ClaimZoneCFrame(baseCFrame),
-            halfX = zoneHalf,
-            halfZ = zoneHalf,
-        })
+        addExclusion(BaseLayout.ClaimZoneCFrame(baseCFrame), zoneHalf, zoneHalf)
     end
 end
 
--- Classify an axis-aligned tile square against one (possibly rotated) rect
-local function tileVsRect(rect: ExclusionRect, x: number, z: number, half: number): string
-    local insideCorners = 0
-    for _, cornerX in { x - half, x + half } do
-        for _, cornerZ in { z - half, z + half } do
-            local offset = rect.cframe:PointToObjectSpace(Vector3.new(cornerX, 0, cornerZ))
-            if math.abs(offset.X) <= rect.halfX and math.abs(offset.Z) <= rect.halfZ then
-                insideCorners += 1
-            end
-        end
+-- Subtract `hole` from `piece`: up to four rectangles remain
+local function subtractRect(piece: Aabb, hole: Aabb): { Aabb }
+    local ix1 = math.max(piece.minX, hole.minX)
+    local ix2 = math.min(piece.maxX, hole.maxX)
+    local iz1 = math.max(piece.minZ, hole.minZ)
+    local iz2 = math.min(piece.maxZ, hole.maxZ)
+    if ix1 >= ix2 or iz1 >= iz2 then
+        return { piece } -- no overlap
     end
-    if insideCorners == 4 then
-        return "inside"
+    local remaining: { Aabb } = {}
+    if ix1 > piece.minX then
+        table.insert(remaining, { minX = piece.minX, maxX = ix1, minZ = piece.minZ, maxZ = piece.maxZ })
     end
-    if insideCorners > 0 then
-        return "partial"
+    if ix2 < piece.maxX then
+        table.insert(remaining, { minX = ix2, maxX = piece.maxX, minZ = piece.minZ, maxZ = piece.maxZ })
     end
-    -- Conservative overlap check via the tile's bounding circle
-    local center = rect.cframe:PointToObjectSpace(Vector3.new(x, 0, z))
-    local dx = math.max(math.abs(center.X) - rect.halfX, 0)
-    local dz = math.max(math.abs(center.Z) - rect.halfZ, 0)
-    local radius = half * 1.4143
-    if dx * dx + dz * dz <= radius * radius then
-        return "partial"
+    if iz1 > piece.minZ then
+        table.insert(remaining, { minX = ix1, maxX = ix2, minZ = piece.minZ, maxZ = iz1 })
     end
-    return "outside"
+    if iz2 < piece.maxZ then
+        table.insert(remaining, { minX = ix1, maxX = ix2, minZ = iz2, maxZ = piece.maxZ })
+    end
+    return remaining
 end
 
-local function classifyTile(x: number, z: number, half: number): string
-    local worst = "outside"
-    for _, rect in exclusionRects do
-        local result = tileVsRect(rect, x, z, half)
-        if result == "inside" then
-            return "inside"
-        elseif result == "partial" then
-            worst = "partial"
-        end
-    end
-    return worst
-end
+local MIN_PIECE_SIZE = 0.6 -- drop unnoticeable slivers
 
-local MAX_CUT_DEPTH = 2
-
-local function placeCap(rng: Random, folder: Instance, x: number, z: number, size: number, withLetter: boolean)
+local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: boolean)
     local floorConfig = Config.MAP.KEYFLOOR
-    local gap = floorConfig.Gap * (size / floorConfig.TileSize)
+    local sizeX = piece.maxX - piece.minX
+    local sizeZ = piece.maxZ - piece.minZ
+    if sizeX < MIN_PIECE_SIZE or sizeZ < MIN_PIECE_SIZE then
+        return
+    end
     local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
     local cap = makePart({
         Name = "FloorCap",
-        Size = Vector3.new(size - gap, floorConfig.CapHeight, size - gap),
-        CFrame = CFrame.new(x, capCenterY, z),
+        Size = Vector3.new(sizeX, floorConfig.CapHeight, sizeZ),
+        CFrame = CFrame.new((piece.minX + piece.maxX) / 2, capCenterY, (piece.minZ + piece.maxZ) / 2),
         Color = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)],
         Material = Enum.Material.SmoothPlastic,
         CastShadow = false,
     }, folder)
 
-    -- Random cosmetic letter (full-size caps only; cut pieces stay blank)
+    -- Random cosmetic letter (whole caps only; cut pieces stay blank)
     if withLetter and rng:NextNumber() <= floorConfig.LetterChance then
         local gui = Instance.new("SurfaceGui")
         gui.Face = Enum.NormalId.Top
@@ -147,33 +141,13 @@ local function placeCap(rng: Random, folder: Instance, x: number, z: number, siz
     end
 end
 
--- Place a tile, cutting it into quarters near base/claim-zone edges
-local function addTile(rng: Random, folder: Instance, x: number, z: number, size: number, depth: number)
-    local state = classifyTile(x, z, size / 2)
-    if state == "inside" then
-        return -- fully swallowed by a base or claim zone
-    end
-    if state == "outside" then
-        placeCap(rng, folder, x, z, size, depth == 0)
-        return
-    end
-    -- Partial overlap: cut into 4 smaller caps (drop the sliver at max depth)
-    if depth < MAX_CUT_DEPTH then
-        local quarter = size / 4
-        local halfSize = size / 2
-        addTile(rng, folder, x - quarter, z - quarter, halfSize, depth + 1)
-        addTile(rng, folder, x + quarter, z - quarter, halfSize, depth + 1)
-        addTile(rng, folder, x - quarter, z + quarter, halfSize, depth + 1)
-        addTile(rng, folder, x + quarter, z + quarter, halfSize, depth + 1)
-    end
-end
-
 local function buildKeyFloor(rng: Random, parent: Instance)
     local floorConfig = Config.MAP.KEYFLOOR
     local pitch = floorConfig.TileSize
+    local capHalf = (pitch - floorConfig.Gap) / 2
     local half = floorConfig.HalfExtent
 
-    buildExclusionRects()
+    buildExclusions()
 
     local folder = Instance.new("Folder")
     folder.Name = "KeyFloor"
@@ -192,7 +166,30 @@ local function buildKeyFloor(rng: Random, parent: Instance)
 
     for x = -half + pitch / 2, half - pitch / 2, pitch do
         for z = -half + pitch / 2, half - pitch / 2, pitch do
-            addTile(rng, folder, x, z, pitch, 0)
+            -- Clip this cap against every exclusion; what remains are the
+            -- truncated pieces of the original key
+            local pieces: { Aabb } = {
+                { minX = x - capHalf, maxX = x + capHalf, minZ = z - capHalf, maxZ = z + capHalf },
+            }
+            for _, hole in exclusions do
+                local next: { Aabb } = {}
+                for _, piece in pieces do
+                    for _, kept in subtractRect(piece, hole) do
+                        table.insert(next, kept)
+                    end
+                end
+                pieces = next
+                if #pieces == 0 then
+                    break
+                end
+            end
+
+            local isWhole = #pieces == 1
+                and (pieces[1].maxX - pieces[1].minX) >= capHalf * 2 - 0.01
+                and (pieces[1].maxZ - pieces[1].minZ) >= capHalf * 2 - 0.01
+            for _, piece in pieces do
+                placeCap(rng, folder, piece, isWhole)
+            end
         end
     end
 end
