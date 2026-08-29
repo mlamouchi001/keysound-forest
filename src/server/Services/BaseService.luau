@@ -39,10 +39,15 @@ export type BaseState = {
     claimOutline: { Part },
     barrierLever: Part,
     soundStation: Part,
+    slotsFolder: Folder,
     walls: { Part },
     lasers: { Part },
     barrierApplied: boolean,
     owner: Player?,
+    -- physical key displays along the side walls, keyed by instanceId
+    displays: { [string]: Part },
+    slotOf: { [string]: number },
+    usedSlots: { [number]: boolean },
 }
 
 local bases: { BaseState } = {}
@@ -307,6 +312,10 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
     makeSign(soundStation, "🎵 SOUND", Color3.fromRGB(140, 180, 255))
 
+    local slotsFolder = Instance.new("Folder")
+    slotsFolder.Name = "Slots"
+    slotsFolder.Parent = model
+
     model.Parent = Workspace:FindFirstChild("Bases")
 
     return {
@@ -317,10 +326,14 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         claimOutline = claimOutline,
         barrierLever = barrierLever,
         soundStation = soundStation,
+        slotsFolder = slotsFolder,
         walls = { barrierDoor },
         lasers = lasers,
         barrierApplied = false,
         owner = nil,
+        displays = {},
+        slotOf = {},
+        usedSlots = {},
     }
 end
 
@@ -424,14 +437,223 @@ local function updateBaseValue(base: BaseState)
     base.model:SetAttribute("BaseValue", total)
 end
 
--- Kept for CauldronService: after a fusion mutates the stored keys, refresh
--- the replicated base value (stored keys have no physical displays anymore —
--- they live invisibly in the bank).
+--------------------------------------------------------------------------------
+-- Key displays: stored keys sit on pedestals along BOTH side walls, each with
+-- its lifetime letter and an income label. The owner withdraws freely; a thief
+-- picks a specific key (barrier open) and must run it home.
+--------------------------------------------------------------------------------
+
+-- Two rows along the side walls, leaving the central walkway free
+local function slotCFrame(base: BaseState, slotIndex: number): CFrame
+    local side = (slotIndex - 1) % 2
+    local row = (slotIndex - 1) // 2
+    local x = if side == 0 then -18 else 18
+    local z = -18 + row * 7
+    return base.floor.CFrame * CFrame.new(x, base.floor.Size.Y / 2 + 1, z)
+end
+
+local removeDisplay: (base: BaseState, instanceId: string) -> ()
+
+-- profile -> hand. Owner withdraws freely; a thief must get past the barrier.
+local function onDisplayTriggered(base: BaseState, part: Part, actor: Player)
+    if part:GetAttribute("Busy") == true or part.Parent == nil then
+        return
+    end
+    local owner = base.owner
+    if owner == nil then
+        return
+    end
+    local instanceId = part:GetAttribute("InstanceId")
+    if typeof(instanceId) ~= "string" then
+        return
+    end
+
+    local root = getRoot(actor)
+    if root == nil then
+        return
+    end
+    if (root.Position - part.Position).Magnitude > Config.CARRY.PickupPromptRange * DISTANCE_TOLERANCE then
+        return
+    end
+    if CarryService.IsCarrying(actor) then
+        notify(actor, "Error", "Your hands are full!")
+        return
+    end
+
+    local ownerData = DataService.GetData(owner)
+    local keyInstance = if ownerData then ownerData.Keys[instanceId] else nil
+    if ownerData == nil or keyInstance == nil then
+        return
+    end
+
+    local isTheft = actor ~= owner
+    if isTheft and BaseService.IsBarrierClosed(base) then
+        notify(actor, "Error", "The barrier is closed!")
+        return
+    end
+
+    -- Commit: everything below is synchronous — the key leaves the profile and
+    -- reaches the actor's hand with no yield in between (no duplication window).
+    part:SetAttribute("Busy", true)
+    ownerData.Keys[instanceId] = nil
+    if ownerData.EquippedInstanceId == instanceId then
+        ownerData.EquippedInstanceId = nil
+    end
+    if not CarryService.Give(actor, keyInstance.keyId, instanceId, keyInstance.letter) then
+        ownerData.Keys[instanceId] = keyInstance -- defensive revert
+        part:SetAttribute("Busy", nil)
+        return
+    end
+    removeDisplay(base, instanceId)
+
+    local keyDef = Config.SOUNDS[keyInstance.keyId]
+    local keyName = if keyDef then keyDef.name else keyInstance.keyId
+    if isTheft then
+        ownerData.Stats.KeysLostToTheft += 1
+        local actorData = DataService.GetData(actor)
+        if actorData ~= nil then
+            actorData.Stats.KeysStolen += 1
+        end
+        notify(owner, "Theft", `{actor.DisplayName} stole your {keyName}!`)
+        notify(actor, "Success", `You stole {keyName}! Run to your base!`)
+    else
+        notify(actor, "Info", `You picked up your {keyName}.`)
+    end
+    updateBaseValue(base)
+    DataService.Replicate(owner)
+end
+
+local function createDisplay(base: BaseState, keyInstance: Types.KeyInstance): boolean
+    local keyDef = Config.SOUNDS[keyInstance.keyId]
+    if keyDef == nil then
+        return false
+    end
+    local slotIndex: number? = nil
+    for index = 1, Config.BASES.SlotCount do
+        if not base.usedSlots[index] then
+            slotIndex = index
+            break
+        end
+    end
+    if slotIndex == nil then
+        return false -- base full
+    end
+
+    local rarity = Config.RarityByName[keyDef.rarity]
+    local part = Instance.new("Part")
+    part.Name = keyInstance.keyId
+    part.Size = Vector3.new(2, 0.8, 2)
+    part.Color = rarity.color
+    part.Material = if rarity.order >= 6 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+    part.Anchored = true
+    part.CFrame = slotCFrame(base, slotIndex) * CFrame.new(0, 1.4, 0)
+    part:SetAttribute("InstanceId", keyInstance.instanceId)
+    part:SetAttribute("KeyId", keyInstance.keyId)
+    part:SetAttribute("Rarity", keyDef.rarity)
+
+    -- The copy's lifetime letter, stamped on top
+    if keyInstance.letter ~= nil then
+        local luminance = rarity.color.R * 0.3 + rarity.color.G * 0.6 + rarity.color.B * 0.1
+        local gui = Instance.new("SurfaceGui")
+        gui.Face = Enum.NormalId.Top
+        gui.CanvasSize = Vector2.new(100, 100)
+        local letterLabel = Instance.new("TextLabel")
+        letterLabel.Size = UDim2.fromScale(1, 1)
+        letterLabel.BackgroundTransparency = 1
+        letterLabel.Font = Enum.Font.GothamBlack
+        letterLabel.TextScaled = true
+        letterLabel.TextColor3 = if luminance < 0.4 then Color3.fromRGB(240, 240, 240) else Color3.fromRGB(40, 40, 45)
+        letterLabel.Text = keyInstance.letter :: string
+        letterLabel.Parent = gui
+        gui.Parent = part
+    end
+
+    -- Podium under the key (destroyed together with the key part)
+    local pedestal = Instance.new("Part")
+    pedestal.Name = "Pedestal"
+    pedestal.Size = Vector3.new(3, 2, 3)
+    pedestal.Color = Color3.fromRGB(70, 70, 75)
+    pedestal.Material = Enum.Material.SmoothPlastic
+    pedestal.Anchored = true
+    pedestal.CFrame = slotCFrame(base, slotIndex)
+    pedestal.Parent = part
+
+    -- Label: name, rarity and income per second
+    local incomePerSec = Config.ECONOMY.IncomePerSecBase * rarity.valueMultiplier
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "KeyLabel"
+    billboard.Size = UDim2.fromOffset(150, 46)
+    billboard.StudsOffsetWorldSpace = Vector3.new(0, 2.5, 0)
+    billboard.MaxDistance = 80
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.TextColor3 = rarity.color
+    label.TextStrokeTransparency = 0.3
+    label.Text = `{keyDef.name}\n{keyDef.rarity} · 💰{incomePerSec}/s`
+    label.Parent = billboard
+    billboard.Parent = part
+
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.ActionText = "Take"
+    prompt.ObjectText = `{keyDef.name} [{keyDef.rarity}]`
+    prompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+    prompt.RequiresLineOfSight = false
+    prompt.Parent = part
+    prompt.Triggered:Connect(function(actor: Player)
+        onDisplayTriggered(base, part, actor)
+    end)
+
+    part.Parent = base.slotsFolder
+    base.usedSlots[slotIndex] = true
+    base.slotOf[keyInstance.instanceId] = slotIndex
+    base.displays[keyInstance.instanceId] = part
+    return true
+end
+
+removeDisplay = function(base: BaseState, instanceId: string)
+    local part = base.displays[instanceId]
+    if part ~= nil then
+        part:Destroy()
+    end
+    base.displays[instanceId] = nil
+    local slotIndex = base.slotOf[instanceId]
+    if slotIndex ~= nil then
+        base.usedSlots[slotIndex] = nil
+    end
+    base.slotOf[instanceId] = nil
+end
+
+-- Reconcile the physical displays with the profile after out-of-band inventory
+-- changes (cauldron fusion, vault steals), and refresh the base value.
 function BaseService.SyncDisplays(player: Player)
     local base = baseOf[player]
-    if base ~= nil then
-        updateBaseValue(base)
+    if base == nil then
+        return
     end
+    local data = DataService.GetData(player)
+    if data == nil then
+        return
+    end
+
+    local stale: { string } = {}
+    for instanceId in base.displays do
+        if data.Keys[instanceId] == nil then
+            table.insert(stale, instanceId)
+        end
+    end
+    for _, instanceId in stale do
+        removeDisplay(base, instanceId)
+    end
+
+    for instanceId, keyInstance in data.Keys do
+        if base.displays[instanceId] == nil then
+            createDisplay(base, keyInstance)
+        end
+    end
+    updateBaseValue(base)
 end
 
 --------------------------------------------------------------------------------
@@ -477,6 +699,7 @@ local function stealRandomKey(base: BaseState, actor: Player)
         ownerData.Keys[target.instanceId] = target -- defensive revert
         return
     end
+    removeDisplay(base, target.instanceId)
 
     local keyDef = Config.SOUNDS[target.keyId]
     local keyName = if keyDef then keyDef.name else target.keyId
@@ -531,12 +754,14 @@ local function onClaimTouched(base: BaseState, player: Player)
     if entry == nil then
         return
     end
-    data.Keys[entry.instanceId] = {
+    local keyInstance: Types.KeyInstance = {
         instanceId = entry.instanceId,
         keyId = entry.keyId,
         obtainedAt = os.time(),
         letter = entry.letter,
     }
+    data.Keys[entry.instanceId] = keyInstance
+    createDisplay(base, keyInstance)
     updateBaseValue(base)
     DataService.Replicate(player)
     notify(player, "Success", `{Config.SOUNDS[entry.keyId].name} is now safe in your bank!`)
@@ -600,7 +825,7 @@ local function teleportToBase(player: Player, base: BaseState)
     end
 end
 
-local function assignBase(player: Player, _data: Types.ProfileData)
+local function assignBase(player: Player, data: Types.ProfileData)
     if baseOf[player] ~= nil then
         return
     end
@@ -623,6 +848,9 @@ local function assignBase(player: Player, _data: Types.ProfileData)
     base.depositPad.Color = Color3.fromRGB(80, 200, 120)
     for _, border in base.claimOutline do
         border.Color = Color3.fromRGB(80, 220, 120)
+    end
+    for _, keyInstance in data.Keys do
+        createDisplay(base, keyInstance)
     end
     updateBaseValue(base)
 
@@ -647,6 +875,15 @@ local function releaseBase(player: Player)
     for _, border in base.claimOutline do
         border.Color = Color3.fromRGB(90, 90, 90)
     end
+    for instanceId in base.displays do
+        local part = base.displays[instanceId]
+        if part ~= nil then
+            part:Destroy()
+        end
+    end
+    base.displays = {}
+    base.slotOf = {}
+    base.usedSlots = {}
 end
 
 --------------------------------------------------------------------------------
