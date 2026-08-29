@@ -12,6 +12,7 @@ local SERVICE_ORDER = {
     "SoundFloorService",
     "CauldronService",
     "RebirthService",
+    "ToolService",
     "ShopService",
     "MonetizationService",
 }

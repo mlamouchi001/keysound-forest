@@ -1,12 +1,12 @@
 --!strict
--- Client rendering + activation for rebirth items:
+-- Client rendering for rebirth items (the items themselves are Tools in the
+-- backpack — see ToolService):
 --  * Cape: renders the replicated "InvisibleUntil" attribute (others become
---    invisible; you stay half-visible to yourself). Activation button.
---  * Sniper: targeting button — picks the nearest visible carrier, the SERVER
---    validates ownership, range and cooldown.
---  * X-ray: local highlight of intruders inside MY base.
---  * Detectors: local billboards over world keys of the owned rarities.
--- Everything here is cosmetic or a request; no gameplay authority.
+--    invisible; you stay half-visible to yourself).
+--  * X-Ray: WHILE the "X-Ray" tool is equipped, highlights intruders in MY base.
+--  * Detectors: WHILE a detector tool is equipped, billboards over world keys
+--    of its rarity.
+-- Everything here is cosmetic; no gameplay authority.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,10 +14,6 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Types = require(Shared:WaitForChild("Types"))
-
-local ClientState = require(script.Parent:WaitForChild("ClientState"))
 
 local INVISIBLE_ATTRIBUTE = "InvisibleUntil"
 local EFFECT_TICK_SECONDS = 0.25
@@ -27,25 +23,12 @@ local localPlayer = Players.LocalPlayer
 
 local RebirthEffects = {}
 
-local function ownedItems(): { [string]: boolean }
-    local set: { [string]: boolean } = {}
-    local snapshot = ClientState.Snapshot
-    if snapshot ~= nil then
-        for _, itemId in snapshot.RebirthItems do
-            set[itemId] = true
-        end
+local function equippedTool(): Tool?
+    local character = localPlayer.Character
+    if character == nil then
+        return nil
     end
-    return set
-end
-
-local function detectorRarities(owned: { [string]: boolean }): { [string]: boolean }
-    local set: { [string]: boolean } = {}
-    for _, itemDef in Config.REBIRTH_ITEMS do
-        if itemDef.kind == "Detector" and itemDef.detectorRarity ~= nil and owned[itemDef.id] then
-            set[itemDef.detectorRarity :: string] = true
-        end
-    end
-    return set
+    return character:FindFirstChildOfClass("Tool")
 end
 
 --------------------------------------------------------------------------------
@@ -82,42 +65,7 @@ local function capeTick()
 end
 
 --------------------------------------------------------------------------------
--- Sniper targeting
---------------------------------------------------------------------------------
-
-local function isCarryingKey(character: Model): boolean
-    return character:FindFirstChild("CarriedKey") ~= nil
-end
-
-local function fireSniper()
-    local myCharacter = localPlayer.Character
-    local myRoot = if myCharacter then myCharacter:FindFirstChild("HumanoidRootPart") else nil
-    if myRoot == nil or not myRoot:IsA("BasePart") then
-        return
-    end
-    local bestTarget: Player? = nil
-    local bestDistance = Config.SNIPER.Range
-    for _, player in Players:GetPlayers() do
-        local character = player.Character
-        if player == localPlayer or character == nil or not isCarryingKey(character) then
-            continue
-        end
-        local root = character:FindFirstChild("HumanoidRootPart")
-        if root ~= nil and root:IsA("BasePart") then
-            local distance = (root.Position - myRoot.Position).Magnitude
-            if distance <= bestDistance then
-                bestDistance = distance
-                bestTarget = player
-            end
-        end
-    end
-    if bestTarget ~= nil then
-        Remotes.SniperShot:FireServer(bestTarget.UserId)
-    end
-end
-
---------------------------------------------------------------------------------
--- X-ray: highlight intruders inside my base
+-- X-ray: highlight intruders inside my base (while the tool is equipped)
 --------------------------------------------------------------------------------
 
 local function findMyBase(): Model?
@@ -163,7 +111,7 @@ local function xrayTick(enabled: boolean)
 end
 
 --------------------------------------------------------------------------------
--- Detectors: billboards over world keys of owned rarities
+-- Detector: billboards over world keys of the equipped detector's rarity
 --------------------------------------------------------------------------------
 
 local function tagKeyPart(part: BasePart)
@@ -196,7 +144,26 @@ local function tagKeyPart(part: BasePart)
     billboard.Parent = part
 end
 
-local function detectorSweep(rarities: { [string]: boolean })
+local function clearDetectorTags()
+    for _, folderName in { "KeysoundKeys", "DroppedKeys" } do
+        local folder = Workspace:FindFirstChild(folderName)
+        if folder == nil then
+            continue
+        end
+        for _, child in folder:GetChildren() do
+            local tag = child:FindFirstChild("KsDetectorTag")
+            if tag ~= nil then
+                tag:Destroy()
+            end
+        end
+    end
+end
+
+local function detectorSweep(rarityName: string?)
+    if rarityName == nil then
+        clearDetectorTags()
+        return
+    end
     for _, folderName in { "KeysoundKeys", "DroppedKeys" } do
         local folder = Workspace:FindFirstChild(folderName)
         if folder == nil then
@@ -204,9 +171,13 @@ local function detectorSweep(rarities: { [string]: boolean })
         end
         for _, child in folder:GetChildren() do
             if child:IsA("BasePart") then
-                local rarityName = child:GetAttribute("Rarity")
-                if typeof(rarityName) == "string" and rarities[rarityName] then
+                if child:GetAttribute("Rarity") == rarityName then
                     tagKeyPart(child)
+                else
+                    local tag = child:FindFirstChild("KsDetectorTag")
+                    if tag ~= nil then
+                        tag:Destroy()
+                    end
                 end
             end
         end
@@ -214,73 +185,24 @@ local function detectorSweep(rarities: { [string]: boolean })
 end
 
 --------------------------------------------------------------------------------
--- Item buttons (cape + sniper), shown only when owned
---------------------------------------------------------------------------------
-
-local function makeButtons(): (TextButton, TextButton)
-    local playerGui = localPlayer:WaitForChild("PlayerGui")
-
-    local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "RebirthEffectsUI"
-    screenGui.ResetOnSpawn = false
-    screenGui.Parent = playerGui
-
-    local function makeButton(text: string, yOffset: number): TextButton
-        local button = Instance.new("TextButton")
-        button.Size = UDim2.fromOffset(110, 52)
-        button.Position = UDim2.new(1, -122, 0.5, yOffset)
-        button.Text = text
-        button.TextScaled = true
-        button.Font = Enum.Font.GothamBold
-        button.TextColor3 = Color3.fromRGB(255, 255, 255)
-        button.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
-        button.Visible = false
-        local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 12)
-        corner.Parent = button
-        button.Parent = screenGui
-        return button
-    end
-
-    local capeButton = makeButton("🧥 Cape", -60)
-    local sniperButton = makeButton("🎯 Snipe", 0)
-
-    capeButton.Activated:Connect(function()
-        Remotes.UseCape:FireServer()
-    end)
-    sniperButton.Activated:Connect(fireSniper)
-
-    return capeButton, sniperButton
-end
-
---------------------------------------------------------------------------------
 -- Lifecycle
 --------------------------------------------------------------------------------
 
 function RebirthEffects.Start()
-    local capeButton, sniperButton = makeButtons()
-
-    local function refreshButtons()
-        local owned = ownedItems()
-        capeButton.Visible = owned["cape"] == true
-        sniperButton.Visible = owned["sniper"] == true
-    end
-    refreshButtons()
-    ClientState.Changed:Connect(function(_snapshot: Types.ProfileSnapshot)
-        refreshButtons()
-    end)
-
     task.spawn(function()
         while true do
+            local tool = equippedTool()
             capeTick()
-            xrayTick(ownedItems()["xray"] == true)
+            xrayTick(tool ~= nil and tool.Name == "X-Ray")
             task.wait(EFFECT_TICK_SECONDS)
         end
     end)
 
     task.spawn(function()
         while true do
-            detectorSweep(detectorRarities(ownedItems()))
+            local tool = equippedTool()
+            local detectorRarity = if tool then tool:GetAttribute("DetectorRarity") else nil
+            detectorSweep(if typeof(detectorRarity) == "string" then detectorRarity else nil)
             task.wait(SWEEP_TICK_SECONDS)
         end
     end)

@@ -203,6 +203,11 @@ function CarryService.Give(player: Player, keyId: string, existingInstanceId: st
     local root = getRoot(player)
     local character = player.Character
     if root ~= nil and character ~= nil then
+        -- Hands go overhead: put any equipped Tool (bat, sniper…) away first
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if humanoid ~= nil then
+            humanoid:UnequipTools()
+        end
         local newPart = buildCarriedPart(keyDef, instanceId, root, keyLetter)
         newPart.Parent = character
         part = newPart
@@ -361,9 +366,10 @@ end
 -- Melee hits
 --------------------------------------------------------------------------------
 
--- MeleeHit(): no payload. The server picks the nearest carrying player within
--- Config.MELEE.Range of the attacker's SERVER position. Per-player cooldown.
-local function onMeleeHit(attacker: Player)
+-- The server picks the nearest carrying player within Config.MELEE.Range of
+-- the attacker's SERVER position. Per-player cooldown. Reached from the bat
+-- Tool (ToolService) and the MeleeHit remote (F key).
+function CarryService.TryMelee(attacker: Player)
     local now = os.clock()
     local last = meleeLastUse[attacker.UserId]
     if last ~= nil and now - last < Config.MELEE.Cooldown then
@@ -415,7 +421,7 @@ function CarryService.Init()
     droppedFolder.Name = "DroppedKeys"
     droppedFolder.Parent = Workspace
 
-    Remotes.MeleeHit.OnServerEvent:Connect(onMeleeHit)
+    Remotes.MeleeHit.OnServerEvent:Connect(CarryService.TryMelee)
 
     -- DropKey(): voluntarily put the carried key down (server position)
     Remotes.DropKey.OnServerEvent:Connect(function(player: Player)
