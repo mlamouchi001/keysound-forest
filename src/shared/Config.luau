@@ -230,12 +230,13 @@ Config.REBIRTH_ITEMS = {
     { id = "cape", name = "Invisibility Cape", kind = "Cape", requiredRebirth = 1, price = 1500 },
     { id = "sniper", name = "Key Sniper", kind = "Sniper", requiredRebirth = 2, price = 4000 },
     { id = "xray", name = "X-Ray Goggles", kind = "XRay", requiredRebirth = 3, price = 6000 },
+    -- Detectors start at rebirth 4 (Common), then one rarity per tier
     {
         id = "detector_common",
         name = "Common Detector",
         kind = "Detector",
         detectorRarity = "Common",
-        requiredRebirth = 1,
+        requiredRebirth = 4,
         price = 500,
     },
     {
@@ -243,7 +244,7 @@ Config.REBIRTH_ITEMS = {
         name = "Uncommon Detector",
         kind = "Detector",
         detectorRarity = "Uncommon",
-        requiredRebirth = 1,
+        requiredRebirth = 5,
         price = 1000,
     },
     {
@@ -251,7 +252,7 @@ Config.REBIRTH_ITEMS = {
         name = "Rare Detector",
         kind = "Detector",
         detectorRarity = "Rare",
-        requiredRebirth = 2,
+        requiredRebirth = 6,
         price = 2500,
     },
     {
@@ -259,7 +260,7 @@ Config.REBIRTH_ITEMS = {
         name = "Epic Detector",
         kind = "Detector",
         detectorRarity = "Epic",
-        requiredRebirth = 3,
+        requiredRebirth = 7,
         price = 5000,
     },
     {
@@ -267,7 +268,7 @@ Config.REBIRTH_ITEMS = {
         name = "Mythic Detector",
         kind = "Detector",
         detectorRarity = "Mythic",
-        requiredRebirth = 4,
+        requiredRebirth = 8,
         price = 10000,
     },
     {
@@ -275,7 +276,7 @@ Config.REBIRTH_ITEMS = {
         name = "Legendary Detector",
         kind = "Detector",
         detectorRarity = "Legendary",
-        requiredRebirth = 5,
+        requiredRebirth = 9,
         price = 20000,
     },
     {
@@ -283,7 +284,7 @@ Config.REBIRTH_ITEMS = {
         name = "Secret Detector",
         kind = "Detector",
         detectorRarity = "Secret",
-        requiredRebirth = 6,
+        requiredRebirth = 10,
         price = 50000,
     },
 } :: { RebirthItemDef }
