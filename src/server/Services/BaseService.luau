@@ -29,12 +29,10 @@ local BARRIER_TICK_SECONDS = 0.25
 local CLAIM_ZONE_SIZE = Config.BASES.ClaimZoneSize -- outlined claim hitbox in front of the gate
 local CLAIM_TOUCH_DEBOUNCE = 0.5
 
-local rng = Random.new()
-
 export type BaseState = {
     model: Model,
     floor: Part,
-    depositPad: Part,
+    barrierLever: Part,
     claimSensor: Part,
     claimOutline: { Part },
     slotsFolder: Folder,
@@ -208,14 +206,18 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         table.insert(lasers, laser)
     end
 
-    local depositPad = Instance.new("Part")
-    depositPad.Name = "DepositPad"
-    depositPad.Size = Vector3.new(8, 0.5, 8)
-    depositPad.Color = Color3.fromRGB(90, 90, 90)
-    depositPad.Material = Enum.Material.Neon
-    depositPad.Anchored = true
-    depositPad.CFrame = cframe * CFrame.new(0, floorTop + 0.25, halfZ - 8)
-    depositPad.Parent = model
+    -- Red LOCK disc on the floor of the central walkway: the owner steps on it
+    -- (or presses E) to slam the barrier shut behind an intruder
+    local barrierLever = Instance.new("Part")
+    barrierLever.Name = "BarrierLever"
+    barrierLever.Shape = Enum.PartType.Cylinder
+    barrierLever.Size = Vector3.new(0.4, 7, 7)
+    barrierLever.Color = Color3.fromRGB(230, 50, 50)
+    barrierLever.Material = Enum.Material.Neon
+    barrierLever.Anchored = true
+    barrierLever.CanCollide = false
+    barrierLever.CFrame = cframe * CFrame.new(0, floorTop + 0.2, -8) * CFrame.Angles(0, 0, math.pi / 2)
+    barrierLever.Parent = model
 
     -- Claim zone: an outlined square IN FRONT of the gate delimiting the
     -- deposit hitbox. Walking into it with a carried key banks the key
@@ -430,7 +432,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     fusePrompt.RequiresLineOfSight = false
     fusePrompt.Parent = fuseLever
 
-    makeSign(depositPad, "💰 DEPOSIT", Color3.fromRGB(120, 230, 150))
+    makeSign(barrierLever, "🔒 LOCK", Color3.fromRGB(255, 120, 120))
 
     local slotsFolder = Instance.new("Folder")
     slotsFolder.Name = "Slots"
@@ -441,7 +443,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     return {
         model = model,
         floor = floor,
-        depositPad = depositPad,
+        barrierLever = barrierLever,
         claimSensor = claimSensor,
         claimOutline = claimOutline,
         slotsFolder = slotsFolder,
@@ -780,76 +782,6 @@ end
 -- invisible, so the thief doesn't get to choose.
 --------------------------------------------------------------------------------
 
-local function stealRandomKey(base: BaseState, actor: Player)
-    local owner = base.owner
-    if owner == nil then
-        return
-    end
-    if BaseService.IsBarrierClosed(base) then
-        notify(actor, "Error", "The barrier is closed!")
-        return
-    end
-    if CarryService.IsCarrying(actor) then
-        notify(actor, "Error", "Your hands are full!")
-        return
-    end
-    local ownerData = DataService.GetData(owner)
-    if ownerData == nil then
-        return
-    end
-    local stored: { Types.KeyInstance } = {}
-    for _, keyInstance in ownerData.Keys do
-        table.insert(stored, keyInstance)
-    end
-    if #stored == 0 then
-        notify(actor, "Info", "The bank is empty…")
-        return
-    end
-
-    -- Commit: synchronous — the random key leaves the profile and reaches the
-    -- thief's hand with no yield in between (no duplication window).
-    local target = stored[rng:NextInteger(1, #stored)]
-    ownerData.Keys[target.instanceId] = nil
-    if ownerData.EquippedInstanceId == target.instanceId then
-        ownerData.EquippedInstanceId = nil
-    end
-    if not CarryService.Give(actor, target.keyId, target.instanceId, target.letter) then
-        ownerData.Keys[target.instanceId] = target -- defensive revert
-        return
-    end
-    removeDisplay(base, target.instanceId)
-
-    local keyDef = Config.SOUNDS[target.keyId]
-    local keyName = if keyDef then keyDef.name else target.keyId
-    ownerData.Stats.KeysLostToTheft += 1
-    local actorData = DataService.GetData(actor)
-    if actorData ~= nil then
-        actorData.Stats.KeysStolen += 1
-    end
-    notify(owner, "Theft", `{actor.DisplayName} stole your {keyName} from the bank!`)
-    notify(actor, "Success", `You grabbed {keyName}! Run to your base!`)
-    updateBaseValue(base)
-    DataService.Replicate(owner)
-end
-
--- Bank vault prompt: theft only. The owner deposits by walking into the claim
--- zone in front of the gate.
-local function onDepositTriggered(base: BaseState, player: Player)
-    local root = getRoot(player)
-    if root == nil then
-        return
-    end
-    if (root.Position - base.depositPad.Position).Magnitude > Config.CARRY.PickupPromptRange * DISTANCE_TOLERANCE then
-        return
-    end
-
-    if base.owner ~= player then
-        stealRandomKey(base, player)
-        return
-    end
-    notify(player, "Info", "Walk into the claim zone in front of your gate to bank a key.")
-end
-
 -- Claim zone: automatic deposit when the OWNER walks in carrying a key.
 local function onClaimTouched(base: BaseState, player: Player)
     if base.owner ~= player then
@@ -920,7 +852,6 @@ local function assignBase(player: Player, data: Types.ProfileData)
     base.owner = player
     base.model:SetAttribute("OwnerUserId", player.UserId)
     base.model:SetAttribute("OwnerName", player.DisplayName)
-    base.depositPad.Color = Color3.fromRGB(80, 200, 120)
     for _, border in base.claimOutline do
         border.Color = Color3.fromRGB(80, 220, 120)
     end
@@ -946,7 +877,6 @@ local function releaseBase(player: Player)
     base.model:SetAttribute("BarrierCooldownUntil", nil)
     base.model:SetAttribute("BaseValue", nil)
     applyBarrierPhysics(base, false)
-    base.depositPad.Color = Color3.fromRGB(90, 90, 90)
     for _, border in base.claimOutline do
         border.Color = Color3.fromRGB(90, 90, 90)
     end
@@ -969,14 +899,31 @@ function BaseService.Init()
     createBases()
 
     for _, base in bases do
-        local depositPrompt = Instance.new("ProximityPrompt")
-        depositPrompt.ActionText = "Steal key"
-        depositPrompt.ObjectText = "Bank"
-        depositPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
-        depositPrompt.RequiresLineOfSight = false
-        depositPrompt.Parent = base.depositPad
-        depositPrompt.Triggered:Connect(function(player: Player)
-            onDepositTriggered(base, player)
+        local leverPrompt = Instance.new("ProximityPrompt")
+        leverPrompt.ActionText = "Lock base"
+        leverPrompt.ObjectText = "Lock"
+        leverPrompt.MaxActivationDistance = Config.CARRY.PickupPromptRange
+        leverPrompt.RequiresLineOfSight = false
+        leverPrompt.Parent = base.barrierLever
+        leverPrompt.Triggered:Connect(function(player: Player)
+            -- Owner-only; full validation (cooldown, already closed) inside
+            if base.owner == player then
+                tryCloseBarrier(player)
+            end
+        end)
+        -- Stepping on the red floor disc also locks (owner only, debounced)
+        local lastLockTouch = 0
+        base.barrierLever.Touched:Connect(function(hit: BasePart)
+            local now = os.clock()
+            if now - lastLockTouch < 1 then
+                return
+            end
+            local character = hit.Parent
+            local player = if character then Players:GetPlayerFromCharacter(character) else nil
+            if player ~= nil and base.owner == player then
+                lastLockTouch = now
+                tryCloseBarrier(player)
+            end
         end)
 
         -- Claim zone: automatic deposit on walk-in (debounced)
@@ -993,35 +940,9 @@ function BaseService.Init()
                 onClaimTouched(base, player)
             end
         end)
-
-        -- AUTOMATIC barrier: when an INTRUDER crosses the gate while it is
-        -- open, it slams shut behind them — they are trapped inside with the
-        -- lasers until it reopens. No buttons needed.
-        local lastSlam = 0
-        base.walls[1].Touched:Connect(function(hit: BasePart)
-            local now = os.clock()
-            if now - lastSlam < 2 then
-                return
-            end
-            local owner = base.owner
-            if owner == nil then
-                return
-            end
-            local character = hit.Parent
-            local intruder = if character then Players:GetPlayerFromCharacter(character) else nil
-            if intruder == nil or intruder == owner then
-                return
-            end
-            if BaseService.IsBarrierClosed(base) then
-                return
-            end
-            lastSlam = now
-            tryCloseBarrier(owner)
-            notify(intruder, "Theft", "La barrière s'est refermée derrière toi ! 😈")
-        end)
     end
 
-    -- CloseBarrier(): no payload. Kept for a possible future manual trigger.
+    -- CloseBarrier(): no payload. Same validation path as the lock disc.
     Remotes.CloseBarrier.OnServerEvent:Connect(tryCloseBarrier)
 
     DataService.OnProfileLoaded(function(player, data)
