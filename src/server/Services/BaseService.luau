@@ -371,6 +371,111 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         CFrame.new(0, 9.6, 0) * CFrame.Angles(0, 0, math.pi / 2)
     )
 
+    -- Riveted bands around the pot, a pouring spigot, and a smaller second
+    -- funnel stage (fakes a cone)
+    for _, bandY in { 2.1, 4.6 } do
+        machinePart(
+            "Band",
+            Enum.PartType.Cylinder,
+            Vector3.new(0.5, 6.9, 6.9),
+            Color3.fromRGB(70, 62, 55),
+            Enum.Material.CorrodedMetal,
+            CFrame.new(0, bandY, 0) * CFrame.Angles(0, 0, math.pi / 2)
+        )
+    end
+    machinePart(
+        "Spigot",
+        Enum.PartType.Cylinder,
+        Vector3.new(1.4, 0.5, 0.5),
+        Color3.fromRGB(160, 130, 70),
+        Enum.Material.Metal,
+        CFrame.new(0, 2.4, -3.4) * CFrame.Angles(0, math.pi / 2, 0)
+    )
+    machinePart(
+        "FunnelTop",
+        Enum.PartType.Cylinder,
+        Vector3.new(1.2, 2.2, 2.2),
+        Color3.fromRGB(90, 84, 100),
+        Enum.Material.Metal,
+        CFrame.new(0, 10.7, 0) * CFrame.Angles(0, 0, math.pi / 2)
+    )
+
+    -- Chimney on the boiler, with rising smoke
+    local chimney = machinePart(
+        "Chimney",
+        Enum.PartType.Cylinder,
+        Vector3.new(5, 0.9, 0.9),
+        Color3.fromRGB(60, 56, 60),
+        Enum.Material.CorrodedMetal,
+        CFrame.new(4.2, 5.6, 0.6) * CFrame.Angles(0, 0, math.pi / 2)
+    )
+    local smokeAttachment = Instance.new("Attachment")
+    smokeAttachment.Position = Vector3.new(2.6, 0, 0) -- top of the chimney (cylinder axis X)
+    smokeAttachment.Parent = chimney
+    local smoke = Instance.new("ParticleEmitter")
+    smoke.Color = ColorSequence.new(Color3.fromRGB(120, 120, 125), Color3.fromRGB(60, 60, 65))
+    smoke.Size = NumberSequence.new(0.8, 3)
+    smoke.Transparency = NumberSequence.new(0.45, 1)
+    smoke.Lifetime = NumberRange.new(2, 3.5)
+    smoke.Rate = 4
+    smoke.Speed = NumberRange.new(2, 3)
+    smoke.Acceleration = Vector3.new(0.6, 2.5, 0)
+    smoke.Parent = smokeAttachment
+
+    -- Pressure gauge on the boiler (dial + needle)
+    machinePart(
+        "GaugeDial",
+        Enum.PartType.Cylinder,
+        Vector3.new(0.2, 1.1, 1.1),
+        Color3.fromRGB(235, 230, 215),
+        Enum.Material.SmoothPlastic,
+        CFrame.new(4.2, 2.6, -0.8) * CFrame.Angles(0, math.pi / 2, 0)
+    )
+    machinePart(
+        "GaugeNeedle",
+        Enum.PartType.Block,
+        Vector3.new(0.08, 0.45, 0.06),
+        Color3.fromRGB(200, 50, 50),
+        Enum.Material.SmoothPlastic,
+        CFrame.new(4.2, 2.75, -0.93) * CFrame.Angles(0, 0, math.rad(35))
+    )
+
+    -- Firewood and scattered coals under the pot, licking flames
+    for logIndex = 1, 3 do
+        local logAngle = logIndex / 3 * math.pi
+        machinePart(
+            "FireLog",
+            Enum.PartType.Cylinder,
+            Vector3.new(4.4, 0.75, 0.75),
+            Color3.fromRGB(84, 60, 40),
+            Enum.Material.Wood,
+            CFrame.new(0, 0.45, 0) * CFrame.Angles(0, logAngle, 0)
+        )
+    end
+    for coalIndex = 1, 5 do
+        local coalAngle = coalIndex / 5 * 2 * math.pi
+        machinePart(
+            "Coal",
+            Enum.PartType.Ball,
+            Vector3.new(0.7, 0.5, 0.7),
+            Color3.fromRGB(28, 26, 30),
+            Enum.Material.Slate,
+            CFrame.new(math.cos(coalAngle) * 2, 0.25, math.sin(coalAngle) * 2)
+        )
+    end
+    local flameAttachment = Instance.new("Attachment")
+    flameAttachment.Parent = embers
+    local flames = Instance.new("ParticleEmitter")
+    flames.Color = ColorSequence.new(Color3.fromRGB(255, 170, 60), Color3.fromRGB(255, 80, 30))
+    flames.Size = NumberSequence.new(0.9, 0.2)
+    flames.Transparency = NumberSequence.new(0.25, 1)
+    flames.Lifetime = NumberRange.new(0.4, 0.8)
+    flames.Rate = 14
+    flames.Speed = NumberRange.new(2, 3.5)
+    flames.Acceleration = Vector3.new(0, 4, 0)
+    flames.LightEmission = 0.8
+    flames.Parent = flameAttachment
+
     -- Control panel with a glowing screen facing the walkway
     machinePart(
         "Panel",
