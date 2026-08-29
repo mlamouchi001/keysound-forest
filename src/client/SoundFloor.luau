@@ -20,76 +20,40 @@ local FLOOR_TILE_NAME = "FloorCap"
 
 local SoundFloor = {}
 
--- The floor cap is a body part with a rounded "Dome" child; resolve whichever
--- one the ray hit back to the body (the tile identity)
-local function resolveTile(hit: BasePart): BasePart?
-    if hit.Name == FLOOR_TILE_NAME then
-        return hit
-    end
-    local parent = hit.Parent
-    if hit.Name == "Dome" and parent ~= nil and parent:IsA("BasePart") and parent.Name == FLOOR_TILE_NAME then
-        return parent
-    end
-    return nil
-end
-
-local function tweenPartY(part: BasePart, targetY: number, seconds: number): Tween
-    local tween = TweenService:Create(
-        part,
-        TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-        { Position = Vector3.new(part.Position.X, targetY, part.Position.Z) }
-    )
-    tween:Play()
-    return tween
-end
-
--- Keypress animation: body AND dome sink underfoot then spring back.
--- Local-only (each client animates what it sees); guarded so overlapping
--- walkers don't fight over the same cap.
+-- Keypress animation: the cap sinks underfoot then springs back. Local-only
+-- (each client animates what it sees); guarded so overlapping walkers don't
+-- fight over the same cap.
 local function pressTile(tile: BasePart)
     if tile:GetAttribute("KsPressing") == true then
         return
     end
     tile:SetAttribute("KsPressing", true)
 
-    local parts: { BasePart } = { tile }
-    for _, child in tile:GetChildren() do
-        if child:IsA("BasePart") then
-            table.insert(parts, child)
-        end
+    local originalY = tile:GetAttribute("KsOriginalY")
+    if typeof(originalY) ~= "number" then
+        originalY = tile.Position.Y
+        tile:SetAttribute("KsOriginalY", originalY)
     end
+    local basePosition = Vector3.new(tile.Position.X, originalY :: number, tile.Position.Z)
+    local pressedPosition = basePosition - Vector3.new(0, Config.MAP.KEYFLOOR.PressDepth, 0)
 
-    local originals: { [BasePart]: number } = {}
-    for _, part in parts do
-        local originalY = part:GetAttribute("KsOriginalY")
-        if typeof(originalY) ~= "number" then
-            originalY = part.Position.Y
-            part:SetAttribute("KsOriginalY", originalY)
-        end
-        originals[part] = originalY :: number
-    end
-
-    local depth = Config.MAP.KEYFLOOR.PressDepth
-    local pressSeconds = Config.MAP.KEYFLOOR.PressSeconds
-    local lastDown: Tween? = nil
-    for _, part in parts do
-        lastDown = tweenPartY(part, originals[part] - depth, pressSeconds)
-    end
-    if lastDown == nil then
-        tile:SetAttribute("KsPressing", nil)
-        return
-    end
-    lastDown.Completed:Once(function()
-        local lastUp: Tween? = nil
-        for _, part in parts do
-            lastUp = tweenPartY(part, originals[part], pressSeconds * 2)
-        end
-        if lastUp ~= nil then
-            lastUp.Completed:Once(function()
-                tile:SetAttribute("KsPressing", nil)
-            end)
-        end
+    local down = TweenService:Create(
+        tile,
+        TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        { Position = pressedPosition }
+    )
+    down.Completed:Once(function()
+        local up = TweenService:Create(
+            tile,
+            TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds * 2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            { Position = basePosition }
+        )
+        up.Completed:Once(function()
+            tile:SetAttribute("KsPressing", nil)
+        end)
+        up:Play()
     end)
+    down:Play()
 end
 
 local function watchCharacter(character: Model)
@@ -146,17 +110,16 @@ local function watchCharacter(character: Model)
         local result =
             Workspace:Raycast(root.Position, Vector3.new(0, -Config.SOUND_FLOOR.GroundRayLength, 0), rayParams)
         local hit = if result then result.Instance else nil
-        local tile = if hit then resolveTile(hit) else nil
-        if tile == nil then
+        if hit == nil or hit.Name ~= FLOOR_TILE_NAME then
             lastTile = nil -- stepping off the keyboard resets the trigger
             return
         end
 
         -- Each NEW tile crossed: the cap sinks, and plays the walker's
         -- equipped sound (silent press if nothing is equipped)
-        if tile ~= lastTile then
-            lastTile = tile
-            pressTile(tile :: BasePart)
+        if hit ~= lastTile then
+            lastTile = hit :: BasePart
+            pressTile(hit :: BasePart)
 
             local keyId = character:GetAttribute(ATTRIBUTE_NAME)
             local keyDef = if typeof(keyId) == "string" then Config.SOUNDS[keyId] else nil
