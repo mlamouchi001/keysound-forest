@@ -1,10 +1,12 @@
 --!strict
--- Melee client: input shortcuts + swing ANIMATION.
--- The real weapon is the "Batte" Tool (click/tap while equipped — ToolService);
--- the F key stays as a shortcut. The server stamps a replicated "KsSwing"
--- counter on every cooldown-valid swing, and every client animates that
--- character's right arm (whip up, slam down — the bat follows the hand) and
--- plays the whoosh at the swinger's position.
+-- Melee client: input shortcuts + a fully visible swing ANIMATION.
+-- Animation technique: the joints' C0 are offset during the swing (the Roblox
+-- Animator only writes Motor6D.Transform, never C0, so this can NOT be
+-- overwritten — same guaranteed technique as the carry pose). The swing whips
+-- the shoulder, the wrist, twists the torso, rocks the bat in the hand and
+-- draws a light TRAIL behind the bat.
+-- Your own swing plays instantly; everyone else sees it through the
+-- server-stamped "KsSwing" attribute (only bumped on cooldown-valid swings).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,12 +17,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
-local SWING_SECONDS = 0.3
-local WINDUP_FRACTION = 0.3 -- first part of the swing whips the arm up
-local WINDUP_ANGLE = math.rad(150)
-local FOLLOW_THROUGH = math.rad(200) -- slams down past the rest pose
+local SWING_SECONDS = 0.45
+local WINDUP_FRACTION = 0.35 -- first part of the swing whips the arm up
+local WINDUP_ANGLE = math.rad(170)
+local FOLLOW_THROUGH = math.rad(230) -- slams down past the rest pose
 local WRIST_RATIO = 0.45 -- the wrist whips along, amplifying the arc
 local GRIP_RATIO = 0.35 -- the bat itself rocks in the hand
+local TORSO_RATIO = -0.18 -- body English: the torso counter-twists
 
 local Melee = {}
 
@@ -28,22 +31,70 @@ local Melee = {}
 -- Swing animation (all characters)
 --------------------------------------------------------------------------------
 
-local function getRightShoulder(character: Model): (Motor6D?, boolean)
+type SwingJoint = { motor: Motor6D, original: CFrame, ratio: number, axis: string }
+
+local function axisAngles(axis: string, angle: number): CFrame
+    if axis == "X" then
+        return CFrame.Angles(angle, 0, 0)
+    elseif axis == "Y" then
+        return CFrame.Angles(0, angle, 0)
+    end
+    return CFrame.Angles(0, 0, angle)
+end
+
+local function collectJoints(character: Model): { SwingJoint }
     local humanoid = character:FindFirstChildOfClass("Humanoid")
-    if humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15 then
-        local upperArm = character:FindFirstChild("RightUpperArm")
-        local motor = if upperArm then upperArm:FindFirstChild("RightShoulder") else nil
+    local isR15 = humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15
+    local joints: { SwingJoint } = {}
+
+    local function add(parent: Instance?, motorName: string, ratio: number, axis: string)
+        local motor = if parent then parent:FindFirstChild(motorName) else nil
         if motor ~= nil and motor:IsA("Motor6D") then
-            return motor, true
+            table.insert(joints, { motor = motor, original = motor.C0, ratio = ratio, axis = axis })
         end
-        return nil, true
     end
-    local torso = character:FindFirstChild("Torso")
-    local motor = if torso then torso:FindFirstChild("Right Shoulder") else nil
-    if motor ~= nil and motor:IsA("Motor6D") then
-        return motor, false
+
+    if isR15 then
+        add(character:FindFirstChild("RightUpperArm"), "RightShoulder", 1, "X")
+        add(character:FindFirstChild("RightHand"), "RightWrist", WRIST_RATIO, "X")
+        add(character:FindFirstChild("LowerTorso"), "Root", TORSO_RATIO, "Y")
+    else
+        add(character:FindFirstChild("Torso"), "Right Shoulder", 1, "Z")
+        add(character:FindFirstChild("HumanoidRootPart"), "RootJoint", TORSO_RATIO, "Y")
     end
-    return nil, false
+    return joints
+end
+
+-- Light trail spanning the bat while it swings; returns a cleanup function
+local function makeBatTrail(character: Model): () -> ()
+    local tool = character:FindFirstChildOfClass("Tool")
+    local handle = if tool ~= nil and tool.Name == "Batte" then tool:FindFirstChild("Handle") else nil
+    if handle == nil or not handle:IsA("BasePart") then
+        return function() end
+    end
+
+    local attachment0 = Instance.new("Attachment")
+    attachment0.Position = Vector3.new(0, 0.4, 0)
+    attachment0.Parent = handle
+    local attachment1 = Instance.new("Attachment")
+    attachment1.Position = Vector3.new(0, 3.2, 0)
+    attachment1.Parent = handle
+
+    local trail = Instance.new("Trail")
+    trail.Attachment0 = attachment0
+    trail.Attachment1 = attachment1
+    trail.Lifetime = 0.18
+    trail.LightEmission = 0.6
+    trail.WidthScale = NumberSequence.new(1, 0.2)
+    trail.Transparency = NumberSequence.new(0.2, 1)
+    trail.Color = ColorSequence.new(Color3.fromRGB(255, 240, 200))
+    trail.Parent = handle
+
+    return function()
+        trail:Destroy()
+        attachment0:Destroy()
+        attachment1:Destroy()
+    end
 end
 
 local function playSwing(character: Model)
@@ -67,42 +118,42 @@ local function playSwing(character: Model)
         end)
     end
 
-    local motor, isR15 = getRightShoulder(character)
-    if motor == nil then
+    local joints = collectJoints(character)
+    if #joints == 0 then
         character:SetAttribute("KsSwinging", nil)
         return
     end
 
-    -- Wrist joint (R15 only) so the hand tips over during the swing
-    local wrist: Motor6D? = nil
-    if isR15 then
-        local hand = character:FindFirstChild("RightHand")
-        local wristMotor = if hand then hand:FindFirstChild("RightWrist") else nil
-        if wristMotor ~= nil and wristMotor:IsA("Motor6D") then
-            wrist = wristMotor
-        end
-    end
-
     -- Tool grip weld: rocking its C0 makes the BAT itself tip in the hand
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local isR15 = humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15
     local gripParent = if isR15 then character:FindFirstChild("RightHand") else character:FindFirstChild("Right Arm")
     local gripWeld = if gripParent then gripParent:FindFirstChild("RightGrip") else nil
     local grip: Weld? = if gripWeld ~= nil and gripWeld:IsA("Weld") then gripWeld else nil
     local gripOriginalC0 = if grip then (grip :: Weld).C0 else nil
 
-    local function restoreGrip()
+    local cleanupTrail = makeBatTrail(character)
+
+    local function finish()
+        for _, joint in joints do
+            if joint.motor.Parent ~= nil then
+                joint.motor.C0 = joint.original
+            end
+        end
         if grip ~= nil and gripOriginalC0 ~= nil and (grip :: Weld).Parent ~= nil then
             (grip :: Weld).C0 = gripOriginalC0 :: CFrame
         end
+        cleanupTrail()
+        character:SetAttribute("KsSwinging", nil)
     end
 
     local startTime = os.clock()
     local connection: RBXScriptConnection
     connection = RunService.Stepped:Connect(function()
         local t = (os.clock() - startTime) / SWING_SECONDS
-        if t >= 1 or motor.Parent == nil or character.Parent == nil then
+        if t >= 1 or character.Parent == nil then
             connection:Disconnect()
-            restoreGrip()
-            character:SetAttribute("KsSwinging", nil)
+            finish()
             return
         end
         local angle
@@ -111,16 +162,11 @@ local function playSwing(character: Model)
         else
             angle = WINDUP_ANGLE - FOLLOW_THROUGH * ((t - WINDUP_FRACTION) / (1 - WINDUP_FRACTION))
         end
-        if isR15 then
-            motor.Transform = CFrame.Angles(angle, 0, 0)
-        else
-            motor.Transform = CFrame.Angles(0, 0, angle)
+        for _, joint in joints do
+            if joint.motor.Parent ~= nil then
+                joint.motor.C0 = joint.original * axisAngles(joint.axis, angle * joint.ratio)
+            end
         end
-        -- Hand tips over along the same whip profile…
-        if wrist ~= nil then
-            (wrist :: Motor6D).Transform = CFrame.Angles(angle * WRIST_RATIO, 0, 0)
-        end
-        -- …and the bat rocks in the hand
         if grip ~= nil and gripOriginalC0 ~= nil then
             (grip :: Weld).C0 = (gripOriginalC0 :: CFrame) * CFrame.Angles(angle * GRIP_RATIO, 0, 0)
         end
@@ -159,6 +205,12 @@ function Melee.Start()
         end
         lastSent = now
         Remotes.MeleeHit:FireServer()
+        -- Instant local feedback (no server round-trip); the KsSwing bump
+        -- arriving right after is absorbed by the KsSwinging guard
+        local character = Players.LocalPlayer.Character
+        if character ~= nil then
+            playSwing(character)
+        end
     end
 
     local function batEquipped(): boolean
