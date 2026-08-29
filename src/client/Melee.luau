@@ -102,6 +102,7 @@ local function playSwing(character: Model)
         return
     end
     character:SetAttribute("KsSwinging", true)
+    print(`[Melee] swing animation starting for {character.Name}`)
 
     -- Whoosh at the swinger (3D, distance-attenuated)
     local root = character:FindFirstChild("HumanoidRootPart")
@@ -119,10 +120,7 @@ local function playSwing(character: Model)
     end
 
     local joints = collectJoints(character)
-    if #joints == 0 then
-        character:SetAttribute("KsSwinging", nil)
-        return
-    end
+    print(`[Melee] joints found: {#joints}`)
 
     -- Tool grip weld: rocking its C0 makes the BAT itself tip in the hand
     local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -134,6 +132,11 @@ local function playSwing(character: Model)
 
     local cleanupTrail = makeBatTrail(character)
 
+    -- Belt-and-braces layer: spinning the TOOL's Grip property swings the
+    -- whole bat no matter what — nothing in the engine ever overwrites Grip.
+    local swingTool = character:FindFirstChildOfClass("Tool")
+    local toolOriginalGrip = if swingTool then swingTool.Grip else nil
+
     local function finish()
         for _, joint in joints do
             if joint.motor.Parent ~= nil then
@@ -142,6 +145,9 @@ local function playSwing(character: Model)
         end
         if grip ~= nil and gripOriginalC0 ~= nil and (grip :: Weld).Parent ~= nil then
             (grip :: Weld).C0 = gripOriginalC0 :: CFrame
+        end
+        if swingTool ~= nil and toolOriginalGrip ~= nil and swingTool.Parent ~= nil then
+            swingTool.Grip = toolOriginalGrip :: CFrame
         end
         cleanupTrail()
         character:SetAttribute("KsSwinging", nil)
@@ -170,6 +176,9 @@ local function playSwing(character: Model)
         if grip ~= nil and gripOriginalC0 ~= nil then
             (grip :: Weld).C0 = (gripOriginalC0 :: CFrame) * CFrame.Angles(angle * GRIP_RATIO, 0, 0)
         end
+        if swingTool ~= nil and toolOriginalGrip ~= nil and swingTool.Parent ~= nil then
+            swingTool.Grip = (toolOriginalGrip :: CFrame) * CFrame.Angles(angle * 0.9, 0, 0)
+        end
     end)
 end
 
@@ -191,6 +200,7 @@ end
 --------------------------------------------------------------------------------
 
 function Melee.Start()
+    print("[Melee] module started — F / clic / tap avec la batte pour frapper")
     for _, player in Players:GetPlayers() do
         watchPlayer(player)
     end
