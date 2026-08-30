@@ -895,7 +895,11 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     baseSpawn.CanCollide = false
     baseSpawn.Anchored = true
     baseSpawn.Enabled = true
-    baseSpawn.Neutral = false
+    -- MUST be Neutral: a non-neutral SpawnLocation invalidates
+    -- Player.RespawnLocation and the engine falls back to the world origin.
+    -- Safe anyway: CharacterAutoLoads is off, so characters only load through
+    -- assignBase, always with RespawnLocation already set.
+    baseSpawn.Neutral = true
     baseSpawn.Duration = 0
     baseSpawn.CFrame = cframe * CFrame.new(0, floorTop + 0.5, -8)
     baseSpawn.Parent = model
@@ -1603,6 +1607,18 @@ local function assignBase(player: Player, data: Types.ProfileData)
         pcall(function()
             player:LoadCharacter()
         end)
+        -- Safety net: measure where the character actually landed; if the
+        -- engine put it anywhere else, force it onto the base spawn
+        local character = player.Character or player.CharacterAdded:Wait()
+        local root = character:WaitForChild("HumanoidRootPart", 5)
+        if
+            root ~= nil
+            and root:IsA("BasePart")
+            and baseOf[player] == base
+            and (root.Position - base.spawnLocation.Position).Magnitude > 15
+        then
+            character:PivotTo(base.spawnLocation.CFrame + Vector3.new(0, 4, 0))
+        end
     end)
 end
 
@@ -1768,6 +1784,22 @@ function BaseService.Init()
     Players.CharacterAutoLoads = false
     local function hookRespawns(player: Player)
         player.CharacterAdded:Connect(function(character)
+            -- Position safety net on EVERY spawn: if this character appeared
+            -- away from its assigned base, force it home
+            task.spawn(function()
+                local root = character:WaitForChild("HumanoidRootPart", 5)
+                task.wait(0.2)
+                local base = baseOf[player]
+                if
+                    base ~= nil
+                    and root ~= nil
+                    and root:IsA("BasePart")
+                    and root.Parent ~= nil
+                    and (root.Position - base.spawnLocation.Position).Magnitude > 15
+                then
+                    character:PivotTo(base.spawnLocation.CFrame + Vector3.new(0, 4, 0))
+                end
+            end)
             local humanoid = character:WaitForChild("Humanoid", 10)
             if humanoid ~= nil and humanoid:IsA("Humanoid") then
                 humanoid.Died:Connect(function()
