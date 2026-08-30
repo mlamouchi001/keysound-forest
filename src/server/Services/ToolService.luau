@@ -104,12 +104,93 @@ local function trySniper(player: Player)
     end
 end
 
+-- SLAP SWING: the right arm is raised horizontal and sweeps RIGHT -> LEFT.
+-- Server-side C0 keyframes (like the bat swing): Animators never override C0,
+-- so the motion is guaranteed visible, and it replicates to every client.
+local slapSwingLast: { [number]: number } = {}
+local SLAP_SWING_DEBOUNCE = 0.45
+
+local function slapSwingArm(player: Player)
+    local now = os.clock()
+    if now - (slapSwingLast[player.UserId] or 0) < SLAP_SWING_DEBOUNCE then
+        return
+    end
+    slapSwingLast[player.UserId] = now
+
+    local character = player.Character
+    if character == nil then
+        return
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local motor: Motor6D? = nil
+    local isR6 = false
+    if humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15 then
+        local upperArm = character:FindFirstChild("RightUpperArm")
+        local found = if upperArm then upperArm:FindFirstChild("RightShoulder") else nil
+        if found ~= nil and found:IsA("Motor6D") then
+            motor = found
+        end
+    else
+        local torso = character:FindFirstChild("Torso")
+        local found = if torso then torso:FindFirstChild("Right Shoulder") else nil
+        if found ~= nil and found:IsA("Motor6D") then
+            motor = found
+            isR6 = true
+        end
+    end
+    if motor == nil then
+        return
+    end
+    local shoulder = motor :: Motor6D
+    local original = shoulder.C0
+
+    -- Arm held horizontal (forward), then swept around the vertical axis
+    local function pose(sweep: number)
+        if shoulder.Parent ~= nil then
+            shoulder.C0 = if isR6
+                then original * CFrame.Angles(0, sweep, math.rad(-90))
+                else original * CFrame.Angles(math.rad(-90), sweep, 0)
+        end
+    end
+
+    task.spawn(function()
+        -- Windup on the RIGHT, then the sweep crosses to the LEFT
+        pose(math.rad(-75))
+        task.wait(0.1)
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if root ~= nil and root:IsA("BasePart") then
+            local whoosh = Instance.new("Sound")
+            whoosh.SoundId = "rbxasset://sounds/swordslash.wav"
+            whoosh.PlaybackSpeed = 0.9
+            whoosh.Volume = 0.6
+            whoosh.Parent = root
+            whoosh:Play()
+            Debris:AddItem(whoosh, 2)
+        end
+        pose(math.rad(-20))
+        task.wait(0.05)
+        pose(math.rad(35))
+        task.wait(0.05)
+        pose(math.rad(80))
+        task.wait(0.14)
+        if shoulder.Parent ~= nil then
+            shoulder.C0 = original
+        end
+    end)
+
+    -- Marker for clients that want to layer extra local FX on the swing
+    local swingCount = character:GetAttribute("KsSlapSwing")
+    character:SetAttribute("KsSlapSwing", (if typeof(swingCount) == "number" then swingCount else 0) + 1)
+end
+
 -- Freeze Slap (game pass): freezes the nearest player in range for a few
 -- seconds — WalkSpeed/Jump zeroed server-side, wrapped in an ice block.
 local function tryFreezeSlap(player: Player)
     if not MonetizationService.OwnsPass(player, "freeze_slap") then
         return
     end
+    -- The swing plays on every attempt (its own debounce) — a whiff still slaps
+    slapSwingArm(player)
     local now = os.clock()
     local last = freezeLastUse[player.UserId]
     if last ~= nil and now - last < Config.FREEZE_SLAP.Cooldown then
