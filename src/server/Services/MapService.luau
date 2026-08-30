@@ -154,7 +154,7 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
     -- Base skirt: fills the WHOLE grid cell (cap size + gap), so neighbouring
     -- skirts touch exactly — the keys are glued together at the bottom, and
     -- the grooves only remain in the upper part of the caps
-    local skirtHeight = 1.4
+    local skirtHeight = 0.35
     makePart({
         Name = "FloorSkirt",
         Size = Vector3.new(sizeX + floorConfig.Gap, skirtHeight, sizeZ + floorConfig.Gap),
