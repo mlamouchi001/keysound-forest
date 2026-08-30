@@ -382,6 +382,9 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         tool.Name = "Freeze Slap"
         tool.RequiresHandle = true
         tool.CanBeDropped = false
+        -- Held by the STICK: shift the grip point down to the rod under the
+        -- heel (the handle's local (0, -2.3, 0)), not the middle of the palm
+        tool.Grip = CFrame.new(0, 2.3, 0)
 
         local handle: BasePart
         local template = getGloveTemplate()
