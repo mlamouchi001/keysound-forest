@@ -6,8 +6,8 @@
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local FISH_PER_SIDE = 4
-local SWIM_HALF_LENGTH = 24 -- z amplitude inside the 62-stud water strips
+local FISH_PER_SIDE = 6
+local SWIM_HALF_LENGTH = 40 -- z amplitude inside the 94-stud water strips
 local FISH_COLORS = {
     Color3.fromRGB(255, 140, 60), -- clownfish orange
     Color3.fromRGB(90, 180, 255), -- blue tang
@@ -56,7 +56,7 @@ local function spawnFishForBase(baseModel: Model)
     handledBases[baseModel] = true
 
     local rng = Random.new(baseModel.Name:len() + math.floor(floor.Position.X))
-    for _, sideX in { -30.4, -1.8 } do -- centers of the two water strips
+    for _, sideX in { -36.4, 0.4 } do -- centers of the two water strips
         for _ = 1, FISH_PER_SIDE do
             local color = FISH_COLORS[rng:NextInteger(1, #FISH_COLORS)]
             local scale = rng:NextNumber(0.7, 1.3)
@@ -67,7 +67,7 @@ local function spawnFishForBase(baseModel: Model)
                 tail = tail,
                 baseFloor = floor,
                 sideX = sideX + rng:NextNumber(-2.2, 2.2),
-                depth = rng:NextNumber(-14, -4),
+                depth = rng:NextNumber(-21, -6),
                 speed = rng:NextNumber(0.15, 0.35),
                 phase = rng:NextNumber(0, 2 * math.pi),
                 wander = rng:NextNumber(0.5, 1.4),

@@ -300,10 +300,10 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         lightAnchor.Parent = structure
     end
 
-    -- UNDERGROUND AQUARIUM: a HUGE transparent corridor (14 x 10 x 56
-    -- interior, glass floor/walls/ceiling) under the base, sunk in WATER on
-    -- both sides and below (Terrain water filled in Init), with a deep-blue
-    -- backdrop shell. Client-side fish swim around it (src/client/Aquarium).
+    -- UNDERGROUND AQUARIUM: a GIANT transparent corridor (22 x 16 x 84
+    -- interior, crystal-clear glass floor/walls/ceiling) tunnelled beneath
+    -- the base, sunk in WATER on both sides and below (Terrain water filled
+    -- in Init), sealed by a deep-blue shell. Client fish: src/client/Aquarium.
     do
         local function underPart(
             name: string,
@@ -325,122 +325,150 @@ local function buildBase(index: number, cframe: CFrame): BaseState
             return part
         end
         local WOOD = Color3.fromRGB(110, 92, 72)
-        local GLASS = Color3.fromRGB(178, 222, 240)
+        local GLASS = Color3.fromRGB(205, 236, 246)
         local DEEP = Color3.fromRGB(16, 38, 66)
 
         -- Shaft under the hatch, down to the aquarium ceiling
-        underPart("ShaftWall", Vector3.new(0.6, 4.8, 6.8), CFrame.new(-21.4, -3, 26), WOOD, Enum.Material.WoodPlanks)
-        underPart("ShaftWall", Vector3.new(0.6, 4.8, 6.8), CFrame.new(-14.6, -3, 26), WOOD, Enum.Material.WoodPlanks)
-        underPart("ShaftWall", Vector3.new(6.8, 4.8, 0.6), CFrame.new(-18, -3, 22.6), WOOD, Enum.Material.WoodPlanks)
-        underPart("ShaftWall", Vector3.new(6.8, 4.8, 0.6), CFrame.new(-18, -3, 29.4), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(0.6, 4.2, 6.8), CFrame.new(-21.4, -2.7, 26), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(0.6, 4.2, 6.8), CFrame.new(-14.6, -2.7, 26), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(6.8, 4.2, 0.6), CFrame.new(-18, -2.7, 22.6), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(6.8, 4.2, 0.6), CFrame.new(-18, -2.7, 29.4), WOOD, Enum.Material.WoodPlanks)
 
         -- Truss ladder: natively climbable, aquarium floor up through the hatch
         local ladder = Instance.new("TrussPart")
         ladder.Name = "CorridorLadder"
-        ladder.Size = Vector3.new(2, 18, 2)
+        ladder.Size = Vector3.new(2, 24, 2)
         ladder.Color = Color3.fromRGB(140, 120, 92)
         ladder.Material = Enum.Material.Wood
         ladder.Anchored = true
-        ladder.CFrame = cframe * CFrame.new(-18, -6.3, 27.2)
+        ladder.CFrame = cframe * CFrame.new(-18, -8.6, 27.2)
         ladder.Parent = structure
 
-        -- The all-glass box (floor included: fish swim UNDER your feet)
+        -- The all-glass box, crystal clear (fish swim under your feet too)
         underPart(
             "CorridorFloor",
-            Vector3.new(14.8, 0.6, 57),
-            CFrame.new(-16, -15.5, 1),
+            Vector3.new(22.8, 0.6, 85),
+            CFrame.new(-18, -20.9, 1),
             GLASS,
             Enum.Material.Glass,
-            0.3
+            0.5
         )
         underPart(
             "CorridorGlass",
-            Vector3.new(0.4, 10.6, 57),
-            CFrame.new(-23.2, -10.2, 1),
+            Vector3.new(0.4, 16.6, 85),
+            CFrame.new(-29.2, -12.6, 1),
             GLASS,
             Enum.Material.Glass,
-            0.4
+            0.65
         )
         underPart(
             "CorridorGlass",
-            Vector3.new(0.4, 10.6, 57),
-            CFrame.new(-8.8, -10.2, 1),
+            Vector3.new(0.4, 16.6, 85),
+            CFrame.new(-6.8, -12.6, 1),
             GLASS,
             Enum.Material.Glass,
-            0.4
+            0.65
         )
         underPart(
             "CorridorGlass",
-            Vector3.new(14.8, 0.4, 49.6),
-            CFrame.new(-16, -5, -2.2),
+            Vector3.new(22.8, 0.4, 64.1),
+            CFrame.new(-18, -4.4, -9.45),
             GLASS,
             Enum.Material.Glass,
-            0.4
+            0.65
         )
-        -- ceiling strips flanking the shaft opening
-        underPart("CorridorGlass", Vector3.new(2, 0.4, 6.8), CFrame.new(-22.4, -5, 26), GLASS, Enum.Material.Glass, 0.4)
-        underPart("CorridorGlass", Vector3.new(6, 0.4, 6.8), CFrame.new(-11.6, -5, 26), GLASS, Enum.Material.Glass, 0.4)
+        -- ceiling pieces around and behind the shaft opening
         underPart(
             "CorridorGlass",
-            Vector3.new(14.8, 10.6, 0.4),
-            CFrame.new(-16, -10.2, -27.2),
+            Vector3.new(7.8, 0.4, 6.8),
+            CFrame.new(-25.3, -4.4, 26),
             GLASS,
             Enum.Material.Glass,
-            0.4
+            0.65
         )
         underPart(
             "CorridorGlass",
-            Vector3.new(14.8, 10.6, 0.4),
-            CFrame.new(-16, -10.2, 29.2),
+            Vector3.new(7.8, 0.4, 6.8),
+            CFrame.new(-10.7, -4.4, 26),
             GLASS,
             Enum.Material.Glass,
-            0.4
+            0.65
+        )
+        underPart(
+            "CorridorGlass",
+            Vector3.new(22.8, 0.4, 14),
+            CFrame.new(-18, -4.4, 36.4),
+            GLASS,
+            Enum.Material.Glass,
+            0.65
+        )
+        underPart(
+            "CorridorGlass",
+            Vector3.new(22.8, 17, 0.4),
+            CFrame.new(-18, -12.6, -41.2),
+            GLASS,
+            Enum.Material.Glass,
+            0.65
+        )
+        underPart(
+            "CorridorGlass",
+            Vector3.new(22.8, 17, 0.4),
+            CFrame.new(-18, -12.6, 43.2),
+            GLASS,
+            Enum.Material.Glass,
+            0.65
         )
 
         -- Deep-blue backdrop shell sealing the underwater void
         underPart(
             "AquariumShell",
-            Vector3.new(0.8, 20, 64),
-            CFrame.new(-38.4, -10, 1),
-            DEEP,
-            Enum.Material.SmoothPlastic
-        )
-        underPart("AquariumShell", Vector3.new(0.8, 20, 64), CFrame.new(6.4, -10, 1), DEEP, Enum.Material.SmoothPlastic)
-        underPart(
-            "AquariumShell",
-            Vector3.new(46, 20, 0.8),
-            CFrame.new(-16, -10, -30.4),
+            Vector3.new(0.8, 26, 98),
+            CFrame.new(-44.6, -12.5, 1),
             DEEP,
             Enum.Material.SmoothPlastic
         )
         underPart(
             "AquariumShell",
-            Vector3.new(46, 20, 0.8),
-            CFrame.new(-16, -10, 32.4),
+            Vector3.new(0.8, 26, 98),
+            CFrame.new(8.6, -12.5, 1),
             DEEP,
             Enum.Material.SmoothPlastic
         )
         underPart(
             "AquariumShell",
-            Vector3.new(45, 0.8, 63),
-            CFrame.new(-16, -19.4, 1),
+            Vector3.new(54, 26, 0.8),
+            CFrame.new(-18, -12.5, -47.6),
+            DEEP,
+            Enum.Material.SmoothPlastic
+        )
+        underPart(
+            "AquariumShell",
+            Vector3.new(54, 26, 0.8),
+            CFrame.new(-18, -12.5, 49.6),
+            DEEP,
+            Enum.Material.SmoothPlastic
+        )
+        underPart(
+            "AquariumShell",
+            Vector3.new(53, 0.8, 97),
+            CFrame.new(-18, -25.4, 1),
             DEEP,
             Enum.Material.SmoothPlastic
         )
 
         -- Soft lights along the gallery
-        for _, lightZ in { -14, 10 } do
+        for _, lightZ in { -26, 0, 22 } do
             local lampAnchor = underPart(
                 "AquariumLamp",
-                Vector3.new(1.2, 0.25, 1.2),
-                CFrame.new(-16, -5.4, lightZ),
+                Vector3.new(1.4, 0.25, 1.4),
+                CFrame.new(-18, -4.9, lightZ),
                 Color3.fromRGB(200, 235, 255),
                 Enum.Material.Neon
             )
             local lamp = Instance.new("PointLight")
             lamp.Color = Color3.fromRGB(180, 225, 255)
             lamp.Brightness = 1
-            lamp.Range = 22
+            lamp.Range = 26
             lamp.Parent = lampAnchor
         end
     end
@@ -1771,7 +1799,7 @@ function BaseService.Init()
             end
             for _, base in bases do
                 -- one big void per base: aquarium corridor + water + backdrop
-                addHole(base.floor.CFrame * CFrame.new(-16, 0, 1), 23, 32)
+                addHole(base.floor.CFrame * CFrame.new(-18, 0, 1), 27, 49)
             end
             for _, hole in holes do
                 local remaining: { GroundRect } = {}
@@ -1833,9 +1861,9 @@ function BaseService.Init()
                         terrain:FillBlock(baseCFrame * offset, size, Enum.Material.Water)
                     end)
                 end
-                fillWater(CFrame.new(-30.4, -10, 1), Vector3.new(9.6, 18, 62)) -- left of the tunnel
-                fillWater(CFrame.new(-1.8, -10, 1), Vector3.new(9.6, 18, 62)) -- right of the tunnel
-                fillWater(CFrame.new(-16, -18, 1), Vector3.new(13, 2.4, 62)) -- under the glass floor
+                fillWater(CFrame.new(-36.4, -13.5, 1), Vector3.new(10, 21, 94)) -- left of the tunnel
+                fillWater(CFrame.new(0.4, -13.5, 1), Vector3.new(10, 21, 94)) -- right of the tunnel
+                fillWater(CFrame.new(-18, -24, 1), Vector3.new(20, 2, 94)) -- under the glass floor
             end
         end
     end)
