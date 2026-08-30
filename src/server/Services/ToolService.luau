@@ -107,19 +107,21 @@ end
 -- SLAP SWING: the right arm is raised horizontal and sweeps RIGHT -> LEFT.
 -- Server-side C0 keyframes (like the bat swing): Animators never override C0,
 -- so the motion is guaranteed visible, and it replicates to every client.
+-- The swing debounce is also the slap's HIT cadence (knockback + key drop)
 local slapSwingLast: { [number]: number } = {}
-local SLAP_SWING_DEBOUNCE = 0.45
+local SLAP_SWING_DEBOUNCE = 0.8
 
-local function slapSwingArm(player: Player)
+-- Returns true when the swing was accepted (not debounced)
+local function slapSwingArm(player: Player): boolean
     local now = os.clock()
     if now - (slapSwingLast[player.UserId] or 0) < SLAP_SWING_DEBOUNCE then
-        return
+        return false
     end
     slapSwingLast[player.UserId] = now
 
     local character = player.Character
     if character == nil then
-        return
+        return false
     end
     local humanoid = character:FindFirstChildOfClass("Humanoid")
     local motor: Motor6D? = nil
@@ -139,7 +141,7 @@ local function slapSwingArm(player: Player)
         end
     end
     if motor == nil then
-        return
+        return true -- no rig to animate, but the hit itself still lands
     end
     local shoulder = motor :: Motor6D
     local original = shoulder.C0
@@ -181,6 +183,7 @@ local function slapSwingArm(player: Player)
     -- Marker for clients that want to layer extra local FX on the swing
     local swingCount = character:GetAttribute("KsSlapSwing")
     character:SetAttribute("KsSlapSwing", (if typeof(swingCount) == "number" then swingCount else 0) + 1)
+    return true
 end
 
 -- Freeze Slap (game pass): freezes the nearest player in range for a few
@@ -189,11 +192,8 @@ local function tryFreezeSlap(player: Player)
     if not MonetizationService.OwnsPass(player, "freeze_slap") then
         return
     end
-    -- The swing plays on every attempt (its own debounce) — a whiff still slaps
-    slapSwingArm(player)
-    local now = os.clock()
-    local last = freezeLastUse[player.UserId]
-    if last ~= nil and now - last < Config.FREEZE_SLAP.Cooldown then
+    -- The swing plays on every attempt and paces the HIT (its own debounce)
+    if not slapSwingArm(player) then
         return
     end
 
@@ -222,6 +222,27 @@ local function tryFreezeSlap(player: Player)
     local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
     local targetRoot = getRoot(bestTarget)
     if character == nil or humanoid == nil or targetRoot == nil then
+        return
+    end
+
+    -- EVERY slap is a real HIT: the victim is shoved away and their carried
+    -- key is knocked loose (same replicated knockback as the bat)
+    local direction = targetRoot.Position - attackerRoot.Position
+    local flat = Vector3.new(direction.X, 0, direction.Z)
+    local away = if flat.Magnitude > 0.1 then flat.Unit else attackerRoot.CFrame.LookVector
+    local launch = Instance.new("BodyVelocity")
+    launch.Velocity = away * Config.MELEE.KnockbackHorizontal + Vector3.new(0, Config.MELEE.KnockbackUp, 0)
+    launch.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+    launch.Parent = targetRoot
+    task.delay(Config.MELEE.KnockbackSeconds, function()
+        launch:Destroy()
+    end)
+    CarryService.ForceDrop(bestTarget)
+
+    -- The FREEZE rides on top, gated by its own longer cooldown
+    local now = os.clock()
+    local last = freezeLastUse[player.UserId]
+    if last ~= nil and now - last < Config.FREEZE_SLAP.Cooldown then
         return
     end
     if character:GetAttribute("KsFrozen") == true then
