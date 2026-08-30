@@ -50,8 +50,6 @@ export type BaseState = {
     usedSlots: { [number]: boolean },
     -- owner's name carved on the wooden gate arch
     nameSign: TextLabel,
-    -- per-base spawn point: the owner's character loads HERE, never elsewhere
-    spawnLocation: SpawnLocation,
     -- fuse machine physical state: keys waiting in the glass jar
     cauldron: Part,
     dome: Part,
@@ -886,42 +884,9 @@ local function buildBase(index: number, cframe: CFrame): BaseState
 
     model.Parent = Workspace:FindFirstChild("Bases")
 
-    -- Per-base SPAWN PAD: a visible wooden disc with a glowing ring, set in
-    -- the base near the gate. Characters load here through
-    -- Player.RespawnLocation once this base is assigned.
-    local baseSpawn = Instance.new("SpawnLocation")
-    baseSpawn.Name = "BaseSpawn"
-    baseSpawn.Size = Vector3.new(6, 0.3, 6)
-    baseSpawn.Color = Color3.fromRGB(88, 74, 58)
-    baseSpawn.Material = Enum.Material.WoodPlanks
-    baseSpawn.CanCollide = false
-    baseSpawn.Anchored = true
-    baseSpawn.Enabled = true
-    -- MUST be Neutral: a non-neutral SpawnLocation invalidates
-    -- Player.RespawnLocation and the engine falls back to the world origin.
-    -- Safe anyway: CharacterAutoLoads is off, so characters only load through
-    -- assignBase, always with RespawnLocation already set.
-    baseSpawn.Neutral = true
-    baseSpawn.Duration = 0
-    baseSpawn.CFrame = cframe * CFrame.new(0, floorTop + 0.15, -8)
-    baseSpawn.Parent = model
-    -- Glowing ring marking the spawn pad
-    local spawnRing = Instance.new("Part")
-    spawnRing.Name = "BaseSpawnRing"
-    spawnRing.Shape = Enum.PartType.Cylinder
-    spawnRing.Size = Vector3.new(0.12, 7, 7)
-    spawnRing.Color = Color3.fromRGB(140, 220, 255)
-    spawnRing.Material = Enum.Material.Neon
-    spawnRing.Transparency = 0.25
-    spawnRing.CanCollide = false
-    spawnRing.Anchored = true
-    spawnRing.CFrame = cframe * CFrame.new(0, floorTop + 0.08, -8) * CFrame.Angles(0, 0, math.rad(90))
-    spawnRing.Parent = model
-
     local state: BaseState = {
         model = model,
         floor = floorPart,
-        spawnLocation = baseSpawn,
         barrierLever = barrierLever,
         claimSensor = claimSensor,
         claimOutline = claimOutline,
@@ -1582,6 +1547,13 @@ function BaseService.GetBaseOf(player: Player): BaseState?
     return baseOf[player]
 end
 
+local function teleportToBase(player: Player, base: BaseState)
+    local character = player.Character
+    if character ~= nil then
+        character:PivotTo(base.floor.CFrame * CFrame.new(0, 4, 0))
+    end
+end
+
 local function assignBase(player: Player, data: Types.ProfileData)
     if baseOf[player] ~= nil then
         return
@@ -1612,28 +1584,7 @@ local function assignBase(player: Player, data: Types.ProfileData)
     updateBaseValue(base)
 
     baseOf[player] = base
-    -- ENGINE-guaranteed spawn in the base: the character only ever loads at
-    -- this base's SpawnLocation (CharacterAutoLoads is off), so there is no
-    -- teleport race to lose. LoadCharacter also snaps an already-spawned
-    -- character (Studio timing) straight home.
-    player.RespawnLocation = base.spawnLocation
-    task.spawn(function()
-        pcall(function()
-            player:LoadCharacter()
-        end)
-        -- Safety net: measure where the character actually landed; if the
-        -- engine put it anywhere else, force it onto the base spawn
-        local character = player.Character or player.CharacterAdded:Wait()
-        local root = character:WaitForChild("HumanoidRootPart", 5)
-        if
-            root ~= nil
-            and root:IsA("BasePart")
-            and baseOf[player] == base
-            and (root.Position - base.spawnLocation.Position).Magnitude > 15
-        then
-            character:PivotTo(base.spawnLocation.CFrame + Vector3.new(0, 4, 0))
-        end
-    end)
+    teleportToBase(player, base)
 end
 
 local function releaseBase(player: Player)
@@ -1792,45 +1743,15 @@ function BaseService.Init()
         releaseBase(player)
     end)
 
-    -- CharacterAutoLoads is OFF: the first character load happens in
-    -- assignBase, straight onto the base's SpawnLocation. After a death we
-    -- reload the character ourselves (same guaranteed spawn point).
-    Players.CharacterAutoLoads = false
-    local function hookRespawns(player: Player)
-        player.CharacterAdded:Connect(function(character)
-            -- Position safety net on EVERY spawn: if this character appeared
-            -- away from its assigned base, force it home
-            task.spawn(function()
-                local root = character:WaitForChild("HumanoidRootPart", 5)
-                task.wait(0.2)
-                local base = baseOf[player]
-                if
-                    base ~= nil
-                    and root ~= nil
-                    and root:IsA("BasePart")
-                    and root.Parent ~= nil
-                    and (root.Position - base.spawnLocation.Position).Magnitude > 15
-                then
-                    character:PivotTo(base.spawnLocation.CFrame + Vector3.new(0, 4, 0))
-                end
-            end)
-            local humanoid = character:WaitForChild("Humanoid", 10)
-            if humanoid ~= nil and humanoid:IsA("Humanoid") then
-                humanoid.Died:Connect(function()
-                    task.wait(4)
-                    if player.Parent ~= nil then
-                        pcall(function()
-                            player:LoadCharacter()
-                        end)
-                    end
-                end)
+    Players.PlayerAdded:Connect(function(player)
+        player.CharacterAdded:Connect(function()
+            task.wait(0.1) -- let the character finish streaming in
+            local base = baseOf[player]
+            if base ~= nil then
+                teleportToBase(player, base)
             end
         end)
-    end
-    Players.PlayerAdded:Connect(hookRespawns)
-    for _, player in Players:GetPlayers() do
-        hookRespawns(player)
-    end
+    end)
 end
 
 function BaseService.Start()

@@ -921,9 +921,18 @@ function MapService.Init()
         end
     end
 
-    -- No central spawn: characters only ever load at their base's own
-    -- SpawnLocation (BaseService turns CharacterAutoLoads off and loads the
-    -- character once a base is assigned)
+    -- Central spawn clearing (players are teleported to their base once their
+    -- profile loads)
+    local spawnLocation = Instance.new("SpawnLocation")
+    spawnLocation.Name = "ForestSpawn"
+    spawnLocation.Size = Vector3.new(12, 1, 12)
+    spawnLocation.Position = Vector3.new(0, Config.MAP.KEYFLOOR.CapTopY + 0.5, 0)
+    spawnLocation.Anchored = true
+    -- Invisible: players appear here then land on the keyboard tiles below
+    spawnLocation.Transparency = 1
+    spawnLocation.CanCollide = false
+    spawnLocation.Duration = 0 -- no spawn forcefield
+    spawnLocation.Parent = forest
 
     forest.Parent = Workspace
 end
