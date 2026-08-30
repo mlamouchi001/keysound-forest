@@ -6,8 +6,10 @@
 -- Both transitions are synchronous (no yields), so a key can never exist in two
 -- places at once. Milestone 5 adds the closable barrier.
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -46,10 +48,20 @@ export type BaseState = {
     displays: { [string]: Part },
     slotOf: { [string]: number },
     usedSlots: { [number]: boolean },
+    -- fuse machine physical state: keys waiting in the glass jar
+    cauldron: Part,
+    dome: Part,
+    machineQueue: { string },
+    machineParts: { [string]: BasePart },
 }
 
 local bases: { BaseState } = {}
 local baseOf: { [Player]: BaseState } = {}
+local machineRng = Random.new()
+
+-- Wired to the machine prompts inside buildBase; defined in the machine section
+local onMachineLoad: (base: BaseState, player: Player) -> ()
+local onMachineFuse: (base: BaseState, player: Player) -> ()
 
 local BaseService = {}
 
@@ -453,8 +465,8 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         CFrame.new(0, 1.1, 0) * upright
     )
 
-    -- BIG glass fusion chamber (the dome preview orbits at its center)
-    machinePart(
+    -- BIG glass fusion chamber (the loaded keys wait inside it)
+    local domePart = machinePart(
         "Dome",
         Enum.PartType.Cylinder,
         Vector3.new(5.2, 6, 6),
@@ -715,7 +727,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
 
     model.Parent = Workspace:FindFirstChild("Bases")
 
-    return {
+    local state: BaseState = {
         model = model,
         floor = floor,
         barrierLever = barrierLever,
@@ -729,7 +741,21 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         displays = {},
         slotOf = {},
         usedSlots = {},
+        cauldron = fuseMachine,
+        dome = domePart,
+        machineQueue = {},
+        machineParts = {},
     }
+
+    -- Physical machine interactions (server-authoritative)
+    loadPrompt.Triggered:Connect(function(player: Player)
+        onMachineLoad(state, player)
+    end)
+    runPrompt.Triggered:Connect(function(player: Player)
+        onMachineFuse(state, player)
+    end)
+
+    return state
 end
 
 local function createBases()
@@ -1062,12 +1088,213 @@ function BaseService.SyncDisplays(player: Player)
         removeDisplay(base, instanceId)
     end
 
+    -- Keys waiting inside the fuse machine's jar keep NO podium display
+    local queued: { [string]: boolean } = {}
+    for _, instanceId in base.machineQueue do
+        queued[instanceId] = true
+    end
     for instanceId, keyInstance in data.Keys do
-        if base.displays[instanceId] == nil then
+        if base.displays[instanceId] == nil and not queued[instanceId] then
             createDisplay(base, keyInstance)
         end
     end
     updateBaseValue(base)
+end
+
+--------------------------------------------------------------------------------
+-- FUSE MACHINE, physical flow. The OWNER loads by pressing the green button
+-- while CARRYING a key: the key leaves the hands, is banked in the profile
+-- (no limbo — safe on disconnect) and queued in the jar, where a mini copy
+-- flies in. The LEVER fuses the jar's contents into one better key.
+--------------------------------------------------------------------------------
+
+local function updateMachineAttributes(base: BaseState)
+    local owner = base.owner
+    local data = if owner then DataService.GetData(owner) else nil
+    local total = 0
+    if data ~= nil then
+        for _, instanceId in base.machineQueue do
+            local keyInstance = data.Keys[instanceId]
+            local keyDef = if keyInstance then Config.SOUNDS[keyInstance.keyId] else nil
+            if keyInstance ~= nil and keyDef ~= nil then
+                total += math.floor(
+                    Config.RarityByName[keyDef.rarity].basePrice * Config.GetMutationMultiplier(keyInstance.mutation)
+                )
+            end
+        end
+    end
+    -- Read by CauldronUI: odds panel + lever prompt gating
+    base.cauldron:SetAttribute("QueueCount", #base.machineQueue)
+    base.cauldron:SetAttribute("QueueValue", total)
+end
+
+local function clearMachineJar(base: BaseState)
+    for _, part in base.machineParts do
+        part:Destroy()
+    end
+    base.machineParts = {}
+end
+
+-- Called when a base is released back to the pool
+function BaseService.ResetMachine(base: BaseState)
+    base.machineQueue = {}
+    clearMachineJar(base)
+    updateMachineAttributes(base)
+end
+
+-- Mini key flying from the owner's hands into the glass jar (replicated)
+local function createJarKey(base: BaseState, keyInstance: Types.KeyInstance, fromPosition: Vector3)
+    local keyDef = Config.SOUNDS[keyInstance.keyId]
+    if keyDef == nil then
+        return
+    end
+    local rarity = Config.RarityByName[keyDef.rarity]
+    local mutationDef = if keyInstance.mutation ~= nil then Config.MutationById[keyInstance.mutation :: string] else nil
+    local mini = Instance.new("Part")
+    mini.Name = "JarKey"
+    mini.Size = Vector3.new(1.2, 0.35, 1.2)
+    mini.Color = if mutationDef ~= nil then mutationDef.color else rarity.color
+    mini.Material = if keyInstance.mutation == "gold"
+        then Enum.Material.Metal
+        elseif keyInstance.mutation == "diamond" then Enum.Material.Glass
+        else Enum.Material.SmoothPlastic
+    mini.Anchored = true
+    mini.CanCollide = false
+    mini.CFrame = CFrame.new(fromPosition)
+    mini.Parent = base.cauldron
+    base.machineParts[keyInstance.instanceId] = mini
+
+    -- Lift off the hands, then dive to a ring spot inside the jar
+    local slot = #base.machineQueue
+    local ringAngle = slot / Config.FUSION.MaxKeys * 2 * math.pi
+    local target = base.dome.Position
+        + Vector3.new(math.cos(ringAngle) * 1.1, (slot % 2) * 0.5 - 0.25, math.sin(ringAngle) * 1.1)
+    TweenService:Create(mini, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        CFrame = CFrame.new(fromPosition + Vector3.new(0, 2.5, 0)),
+    }):Play()
+    task.delay(0.3, function()
+        if mini.Parent ~= nil then
+            TweenService:Create(mini, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+                CFrame = CFrame.new(target) * CFrame.Angles(0, ringAngle, math.rad(10)),
+            }):Play()
+        end
+    end)
+end
+
+onMachineLoad = function(base: BaseState, player: Player)
+    if base.owner ~= player then
+        notify(player, "Error", "C'est la machine du propriétaire de la base.")
+        return
+    end
+    local data = DataService.GetData(player)
+    if data == nil then
+        return
+    end
+    if #base.machineQueue >= Config.FUSION.MaxKeys then
+        notify(player, "Error", `Machine pleine ({Config.FUSION.MaxKeys} touches max) — tire le levier !`)
+        return
+    end
+    if not CarryService.IsCarrying(player) then
+        notify(player, "Info", "Prends une touche EN MAIN pour la mettre dans la machine.")
+        return
+    end
+    local entry = CarryService.TakeCarried(player)
+    if entry == nil then
+        return
+    end
+    local keyInstance: Types.KeyInstance = {
+        instanceId = entry.instanceId,
+        keyId = entry.keyId,
+        obtainedAt = os.time(),
+        letter = entry.letter,
+        mutation = entry.mutation,
+    }
+    -- Banked immediately: the queued key is never in limbo
+    data.Keys[entry.instanceId] = keyInstance
+    table.insert(base.machineQueue, entry.instanceId)
+    local root = getRoot(player)
+    createJarKey(base, keyInstance, if root then root.Position + Vector3.new(0, 3, 0) else base.dome.Position)
+    updateMachineAttributes(base)
+    DataService.Replicate(player)
+    local keyDef = Config.SOUNDS[entry.keyId]
+    notify(
+        player,
+        "Success",
+        `{if keyDef then keyDef.name else entry.keyId} est dans la machine ({#base.machineQueue}/{Config.FUSION.MaxKeys}).`
+    )
+end
+
+onMachineFuse = function(base: BaseState, player: Player)
+    if base.owner ~= player then
+        notify(player, "Error", "C'est la machine du propriétaire de la base.")
+        return
+    end
+    local data = DataService.GetData(player)
+    if data == nil then
+        return
+    end
+
+    -- Drop stale queue entries (key sold, rebirth wipe…) before judging
+    local validIds: { string } = {}
+    for _, instanceId in base.machineQueue do
+        if data.Keys[instanceId] ~= nil then
+            table.insert(validIds, instanceId)
+        else
+            local ghost = base.machineParts[instanceId]
+            if ghost ~= nil then
+                ghost:Destroy()
+            end
+            base.machineParts[instanceId] = nil
+        end
+    end
+    base.machineQueue = validIds
+
+    if #validIds < Config.FUSION.MinKeys then
+        updateMachineAttributes(base)
+        notify(player, "Info", `Mets au moins {Config.FUSION.MinKeys} touches (en main) dans la machine.`)
+        return
+    end
+
+    -- Combined value (mutations included) decides the output rarity
+    local totalValue = 0
+    for _, instanceId in validIds do
+        local keyInstance = data.Keys[instanceId] :: Types.KeyInstance
+        local keyDef = Config.SOUNDS[keyInstance.keyId]
+        if keyDef ~= nil then
+            totalValue += math.floor(
+                Config.RarityByName[keyDef.rarity].basePrice * Config.GetMutationMultiplier(keyInstance.mutation)
+            )
+        end
+    end
+    local outputRarity = Config.GetFusionOutputRarity(totalValue, data.Rebirths)
+    local candidates = Config.GetFusionOutputCandidates(outputRarity.name)
+    if #candidates == 0 then
+        return
+    end
+    local outputDef = candidates[machineRng:NextInteger(1, #candidates)]
+
+    -- Commit: inputs leave the profile BEFORE the output exists
+    for _, instanceId in validIds do
+        data.Keys[instanceId] = nil
+        if data.EquippedInstanceId == instanceId then
+            data.EquippedInstanceId = nil
+        end
+    end
+    local outputInstanceId = HttpService:GenerateGUID(false)
+    data.Keys[outputInstanceId] = {
+        instanceId = outputInstanceId,
+        keyId = outputDef.keyId,
+        obtainedAt = os.time(),
+        letter = string.char(machineRng:NextInteger(65, 90)),
+    }
+    data.Stats.Fusions += 1
+
+    base.machineQueue = {}
+    clearMachineJar(base)
+    updateMachineAttributes(base)
+    BaseService.SyncDisplays(player)
+    DataService.Replicate(player)
+    notify(player, "Success", `La machine a forgé {outputDef.name} ({outputRarity.name}) !`)
 end
 
 --------------------------------------------------------------------------------
@@ -1184,6 +1411,8 @@ local function releaseBase(player: Player)
     base.displays = {}
     base.slotOf = {}
     base.usedSlots = {}
+    -- The queued keys are already banked in the profile; just empty the jar
+    BaseService.ResetMachine(base)
 end
 
 --------------------------------------------------------------------------------

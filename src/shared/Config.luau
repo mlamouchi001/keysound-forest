@@ -232,6 +232,21 @@ Config.SOUNDS = {
 -- the forest, never comes out of the fusion machine
 Config.SOUNDS.rare_chocolate_snap.soundOnly = true
 
+-- Every key a fusion of this rarity can output (uniform draw). Shared by the
+-- server (actual draw) and the odds panel (exact percentages).
+function Config.GetFusionOutputCandidates(rarityName: RarityName): { KeyDef }
+    local candidates: { KeyDef } = {}
+    for _, keyDef in Config.SOUNDS do
+        if keyDef.rarity == rarityName and keyDef.soundOnly ~= true then
+            table.insert(candidates, keyDef)
+        end
+    end
+    table.sort(candidates, function(a, b)
+        return a.name < b.name
+    end)
+    return candidates
+end
+
 --------------------------------------------------------------------------------
 -- UI feedback sounds (client-side toasts and inputs)
 --------------------------------------------------------------------------------
