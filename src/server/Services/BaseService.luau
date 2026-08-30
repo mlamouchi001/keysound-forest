@@ -1584,7 +1584,17 @@ local function assignBase(player: Player, data: Types.ProfileData)
     updateBaseValue(base)
 
     baseOf[player] = base
-    teleportToBase(player, base)
+    -- Teleport home as soon as a character EXISTS (the profile can finish
+    -- loading before the first spawn — never no-op silently)
+    task.spawn(function()
+        local character = player.Character or player.CharacterAdded:Wait()
+        if character ~= nil then
+            task.wait(0.1)
+            if baseOf[player] == base and player.Parent ~= nil then
+                teleportToBase(player, base)
+            end
+        end
+    end)
 end
 
 local function releaseBase(player: Player)
@@ -1743,7 +1753,9 @@ function BaseService.Init()
         releaseBase(player)
     end)
 
-    Players.PlayerAdded:Connect(function(player)
+    -- Respawn -> back to your base. Hook EXISTING players too: in Studio the
+    -- first player often joins before this connection exists.
+    local function hookRespawns(player: Player)
         player.CharacterAdded:Connect(function()
             task.wait(0.1) -- let the character finish streaming in
             local base = baseOf[player]
@@ -1751,7 +1763,11 @@ function BaseService.Init()
                 teleportToBase(player, base)
             end
         end)
-    end)
+    end
+    Players.PlayerAdded:Connect(hookRespawns)
+    for _, player in Players:GetPlayers() do
+        hookRespawns(player)
+    end
 end
 
 function BaseService.Start()
