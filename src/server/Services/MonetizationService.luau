@@ -11,6 +11,7 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -38,6 +39,12 @@ function MonetizationService.OwnsPass(player: Player, passId: string): boolean
     local passDef = Config.GamePassById[passId]
     if passDef == nil then
         return false
+    end
+    -- STUDIO ONLY: every pass is granted so paid features stay testable
+    -- (multi-client test players are fake accounts that can never own one).
+    -- Production servers always run the real ownership check below.
+    if RunService:IsStudio() then
+        return true
     end
     if passDef.FreeForTesting or passDef.gamePassId == 0 then
         return passDef.FreeForTesting
