@@ -174,7 +174,7 @@ end
 -- UI
 --------------------------------------------------------------------------------
 
-local function makeUi(): (Frame, ScrollingFrame, TextLabel)
+local function makeUi(): (Frame, ScrollingFrame, TextLabel, ScrollingFrame)
     local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
     local screenGui = Instance.new("ScreenGui")
