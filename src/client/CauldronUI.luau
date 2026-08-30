@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -105,18 +106,39 @@ local function clearDome()
     domeKeys = {}
 end
 
-local function findMyDome(): BasePart?
+local function findMyBase(): Model?
     local basesFolder = Workspace:FindFirstChild("Bases")
     if basesFolder == nil then
         return nil
     end
     for _, child in basesFolder:GetChildren() do
         if child:IsA("Model") and child:GetAttribute("OwnerUserId") == Players.LocalPlayer.UserId then
-            local machine = child:FindFirstChild("Cauldron")
-            local dome = if machine then machine:FindFirstChild("Dome") else nil
-            if dome ~= nil and dome:IsA("BasePart") then
-                return dome
-            end
+            return child
+        end
+    end
+    return nil
+end
+
+local function findMyDome(): BasePart?
+    local base = findMyBase()
+    local machine = if base then base:FindFirstChild("Cauldron") else nil
+    local dome = if machine then machine:FindFirstChild("Dome") else nil
+    if dome ~= nil and dome:IsA("BasePart") then
+        return dome
+    end
+    return nil
+end
+
+-- The key's podium display part (start point of the fly-to-jar animation)
+local function findDisplayPart(instanceId: string): BasePart?
+    local base = findMyBase()
+    local slots = if base then base:FindFirstChild("Slots") else nil
+    if slots == nil then
+        return nil
+    end
+    for _, child in slots:GetChildren() do
+        if child:IsA("BasePart") and child:GetAttribute("InstanceId") == instanceId then
+            return child
         end
     end
     return nil
@@ -166,11 +188,45 @@ local function updateDome(snapshot: Types.ProfileSnapshot)
             gui.Parent = mini
         end
 
+        -- FLY-TO-JAR: the mini key departs from ITS podium, lifts off, then
+        -- dives into the glass chamber; only then does it join the orbit.
+        -- Staggered departures so the keys stream in one after another.
+        local display = findDisplayPart(keyInstance.instanceId)
+        local startPosition = if display then display.Position + Vector3.new(0, 0.8, 0) else dome.Position
+        mini.CFrame = CFrame.new(startPosition)
         mini.Parent = Workspace
         table.insert(domeKeys, mini)
+
+        local flyIndex = #domeKeys
+        task.delay((flyIndex - 1) * 0.15, function()
+            if mini.Parent == nil then
+                return
+            end
+            local lift = TweenService:Create(
+                mini,
+                TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                { CFrame = CFrame.new(startPosition + Vector3.new(0, 3.5, 0)) }
+            )
+            lift:Play()
+            task.delay(0.25, function()
+                if mini.Parent == nil then
+                    return
+                end
+                TweenService:Create(
+                    mini,
+                    TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+                    { CFrame = CFrame.new(dome.Position) }
+                ):Play()
+                task.delay(0.45, function()
+                    -- Arrived in the jar: hand it over to the orbit loop
+                    mini:SetAttribute("KsOrbiting", true)
+                end)
+            end)
+        end)
     end
 
-    -- Slow orbit inside the dome
+    -- Slow orbit inside the chamber (only the keys that have ARRIVED orbit;
+    -- the ones still flying in are driven by their tweens)
     local angle = 0
     domeSpin = RunService.Heartbeat:Connect(function(deltaTime: number)
         if dome.Parent == nil then
@@ -178,8 +234,14 @@ local function updateDome(snapshot: Types.ProfileSnapshot)
             return
         end
         angle += deltaTime * 1.1
-        local count = #domeKeys
-        for index, part in domeKeys do
+        local orbiting: { BasePart } = {}
+        for _, part in domeKeys do
+            if part:GetAttribute("KsOrbiting") == true then
+                table.insert(orbiting, part)
+            end
+        end
+        local count = #orbiting
+        for index, part in orbiting do
             local offsetAngle = angle + (index - 1) / count * 2 * math.pi
             local bob = math.sin(angle * 2 + index) * 0.25
             part.CFrame = CFrame.new(
