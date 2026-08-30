@@ -37,30 +37,43 @@ local function pressTile(tile: BasePart)
         table.insert(parts, plate)
     end
 
-    local downInfo = TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-    local upInfo = TweenInfo.new(Config.MAP.KEYFLOOR.PressSeconds * 2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local pressSeconds = Config.MAP.KEYFLOOR.PressSeconds
+    local downInfo = TweenInfo.new(pressSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local upInfo = TweenInfo.new(pressSeconds * 2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-    for index, part in parts do
+    local basePositions: { [BasePart]: Vector3 } = {}
+    for _, part in parts do
         local originalY = part:GetAttribute("KsOriginalY")
         if typeof(originalY) ~= "number" then
             originalY = part.Position.Y
             part:SetAttribute("KsOriginalY", originalY)
         end
         local basePosition = Vector3.new(part.Position.X, originalY :: number, part.Position.Z)
-        local pressedPosition = basePosition - Vector3.new(0, Config.MAP.KEYFLOOR.PressDepth, 0)
-
-        local down = TweenService:Create(part, downInfo, { Position = pressedPosition })
-        local up = TweenService:Create(part, upInfo, { Position = basePosition })
-        down.Completed:Once(function()
-            if index == 1 then
-                up.Completed:Once(function()
-                    tile:SetAttribute("KsPressing", nil)
-                end)
-            end
-            up:Play()
-        end)
-        down:Play()
+        basePositions[part] = basePosition
+        TweenService
+            :Create(part, downInfo, { Position = basePosition - Vector3.new(0, Config.MAP.KEYFLOOR.PressDepth, 0) })
+            :Play()
     end
+
+    -- Time-driven release (never chained on tween Completed events, which are
+    -- skipped when a tween gets cancelled)
+    task.delay(pressSeconds, function()
+        for _, part in parts do
+            if part.Parent ~= nil then
+                TweenService:Create(part, upInfo, { Position = basePositions[part] }):Play()
+            end
+        end
+    end)
+    -- WATCHDOG: whatever happened to the tweens, the key ALWAYS ends back at
+    -- its resting height — a key can never stay stuck pressed underfoot
+    task.delay(pressSeconds * 3 + 0.1, function()
+        for _, part in parts do
+            if part.Parent ~= nil then
+                part.Position = basePositions[part]
+            end
+        end
+        tile:SetAttribute("KsPressing", nil)
+    end)
 end
 
 local function watchCharacter(character: Model)
