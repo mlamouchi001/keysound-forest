@@ -330,7 +330,8 @@ local function rebuildOutcomes(outcomes: ScrollingFrame, snapshot: Types.Profile
     local outputRarity = Config.GetFusionOutputRarity(selectionValue(snapshot), snapshot.Rebirths)
     local candidates: { Types.KeyDef } = {}
     for _, keyDef in Config.SOUNDS do
-        if keyDef.rarity == outputRarity.name then
+        -- Same filter as the server's pickOutputKey, so the odds stay exact
+        if keyDef.rarity == outputRarity.name and keyDef.soundOnly ~= true then
             table.insert(candidates, keyDef)
         end
     end

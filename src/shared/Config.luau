@@ -199,6 +199,7 @@ Config.SOUNDS = {
     -- Rare
     rare_candy_clink = key("rare_candy_clink", "Candy Clink", "Rare", SND.Ping, 1.2),
     rare_caramel_stretch = key("rare_caramel_stretch", "Caramel Stretch", "Rare", SND.Splat, 0.8),
+    -- soundOnly (below): kept as the brown floor's base sound, out of the game
     rare_chocolate_snap = key("rare_chocolate_snap", "Chocolate Snap", "Rare", SND.Snap, 0.6),
     rare_popcorn = key("rare_popcorn", "Popcorn", "Rare", SND.Snap, 1.5),
     rare_soda_fizz = key("rare_soda_fizz", "Soda Fizz", "Rare", SND.Water, 1.9),
@@ -226,6 +227,10 @@ Config.SOUNDS = {
     -- TheRarest (unique across all servers)
     the_rarest_lotus = key("the_rarest_lotus", "Lotus", "TheRarest", SND.Lunge, 0.6),
 } :: { [string]: KeyDef }
+
+-- Chocolate lives on ONLY as the brown floor's base sound: never spawns in
+-- the forest, never comes out of the fusion machine
+Config.SOUNDS.rare_chocolate_snap.soundOnly = true
 
 --------------------------------------------------------------------------------
 -- UI feedback sounds (client-side toasts and inputs)

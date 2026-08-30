@@ -110,7 +110,7 @@ end
 local function pickKeyDef(rarityName: Types.RarityName): Types.KeyDef?
     local candidates: { Types.KeyDef } = {}
     for _, keyDef in Config.SOUNDS do
-        if keyDef.rarity == rarityName and keyDef.fusionOnly ~= true then
+        if keyDef.rarity == rarityName and keyDef.fusionOnly ~= true and keyDef.soundOnly ~= true then
             table.insert(candidates, keyDef)
         end
     end

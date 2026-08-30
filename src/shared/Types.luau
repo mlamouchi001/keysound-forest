@@ -30,6 +30,9 @@ export type KeyDef = {
     rarity: RarityName,
     -- fusionOnly keys never spawn in the forest; they only come out of the cauldron
     fusionOnly: boolean?,
+    -- soundOnly keys are out of the game entirely (no forest spawn, no fusion
+    -- output): their sound remains available (e.g. the floor's base sounds)
+    soundOnly: boolean?,
 }
 
 export type RebirthItemKind = "Cape" | "Sniper" | "XRay" | "Detector"
