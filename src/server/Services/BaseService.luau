@@ -147,7 +147,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     local floorPart: BasePart = floor
     do
         local cutter = Instance.new("Part")
-        cutter.Size = Vector3.new(4.2, FLOOR_SIZE.Y + 2, 4.2)
+        cutter.Size = Vector3.new(6.2, FLOOR_SIZE.Y + 2, 6.2)
         cutter.CFrame = cframe * CFrame.new(-18, 0, 26)
         cutter.Anchored = true
         cutter.Parent = Workspace
@@ -351,10 +351,10 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         local STONE = Color3.fromRGB(66, 60, 56)
 
         -- Shaft walls: from under the hatch down to the corridor ceiling
-        underPart("ShaftWall", Vector3.new(0.6, 3.2, 4.8), CFrame.new(-20.3, -2.1, 26), WOOD, Enum.Material.WoodPlanks)
-        underPart("ShaftWall", Vector3.new(0.6, 3.2, 4.8), CFrame.new(-15.7, -2.1, 26), WOOD, Enum.Material.WoodPlanks)
-        underPart("ShaftWall", Vector3.new(4.8, 3.2, 0.6), CFrame.new(-18, -2.1, 23.7), WOOD, Enum.Material.WoodPlanks)
-        underPart("ShaftWall", Vector3.new(4.8, 3.2, 0.6), CFrame.new(-18, -2.1, 28.3), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(0.6, 3.2, 6.8), CFrame.new(-21.4, -2.1, 26), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(0.6, 3.2, 6.8), CFrame.new(-14.6, -2.1, 26), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(6.8, 3.2, 0.6), CFrame.new(-18, -2.1, 22.6), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(6.8, 3.2, 0.6), CFrame.new(-18, -2.1, 29.4), WOOD, Enum.Material.WoodPlanks)
 
         -- Truss ladder: natively climbable, corridor floor up through the hatch
         local ladder = Instance.new("TrussPart")
@@ -367,39 +367,45 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         ladder.Parent = structure
 
         -- The glazed gallery itself (interior 7 wide x 7 tall, ~38 long)
-        underPart("CorridorFloor", Vector3.new(8, 0.6, 38.5), CFrame.new(-18, -10.8, 9), WOOD, Enum.Material.WoodPlanks)
+        underPart(
+            "CorridorFloor",
+            Vector3.new(8, 0.6, 40.4),
+            CFrame.new(-18, -10.8, 9.5),
+            WOOD,
+            Enum.Material.WoodPlanks
+        )
         underPart(
             "CorridorGlass",
-            Vector3.new(0.4, 7, 38.5),
-            CFrame.new(-21.7, -7, 9),
+            Vector3.new(0.4, 7, 40),
+            CFrame.new(-21.7, -7, 9.5),
             GLASS,
             Enum.Material.Glass,
             0.35
         )
         underPart(
             "CorridorGlass",
-            Vector3.new(0.4, 7, 38.5),
-            CFrame.new(-14.3, -7, 9),
+            Vector3.new(0.4, 7, 40),
+            CFrame.new(-14.3, -7, 9.5),
             GLASS,
             Enum.Material.Glass,
             0.35
         )
         underPart(
             "CorridorGlass",
-            Vector3.new(8, 0.4, 34.2),
-            CFrame.new(-18, -3.3, 6.9),
+            Vector3.new(8, 0.4, 32.8),
+            CFrame.new(-18, -3.3, 6.2),
             GLASS,
             Enum.Material.Glass,
             0.35
         )
         underPart("CorridorGlass", Vector3.new(8, 7, 0.4), CFrame.new(-18, -7, -10.2), GLASS, Enum.Material.Glass, 0.35)
-        underPart("CorridorWall", Vector3.new(8, 7, 0.6), CFrame.new(-18, -7, 28.5), STONE, Enum.Material.Slate)
+        underPart("CorridorWall", Vector3.new(8, 7, 0.6), CFrame.new(-18, -7, 29.8), STONE, Enum.Material.Slate)
 
         -- Rocky shell around the glass, with a crystal-lit air gap
-        underPart("CorridorShell", Vector3.new(12, 0.6, 42), CFrame.new(-18, -11.4, 9), STONE, Enum.Material.Slate)
-        underPart("CorridorShell", Vector3.new(0.8, 9.6, 42), CFrame.new(-23.6, -6.9, 9), STONE, Enum.Material.Slate)
-        underPart("CorridorShell", Vector3.new(0.8, 9.6, 42), CFrame.new(-12.4, -6.9, 9), STONE, Enum.Material.Slate)
-        underPart("CorridorShell", Vector3.new(12, 0.6, 34.2), CFrame.new(-18, -2.4, 6.9), STONE, Enum.Material.Slate)
+        underPart("CorridorShell", Vector3.new(12, 0.6, 43), CFrame.new(-18, -11.4, 9.4), STONE, Enum.Material.Slate)
+        underPart("CorridorShell", Vector3.new(0.8, 9.6, 43), CFrame.new(-23.6, -6.9, 9.4), STONE, Enum.Material.Slate)
+        underPart("CorridorShell", Vector3.new(0.8, 9.6, 43), CFrame.new(-12.4, -6.9, 9.4), STONE, Enum.Material.Slate)
+        underPart("CorridorShell", Vector3.new(12, 0.6, 32.8), CFrame.new(-18, -2.4, 6.2), STONE, Enum.Material.Slate)
         underPart("CorridorShell", Vector3.new(12, 9.6, 0.8), CFrame.new(-18, -6.9, -11.2), STONE, Enum.Material.Slate)
 
         -- Glowing crystals in the gap between glass and rock
