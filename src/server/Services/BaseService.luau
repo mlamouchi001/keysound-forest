@@ -1698,6 +1698,46 @@ function BaseService.Init()
             base.floor = newFloor
         end
         cutFloor:Destroy()
+
+        -- Carve the SHAFT + CORRIDOR out of the BASEPLATE: the underground
+        -- gallery sits inside its solid 20-stud slab, so without this the
+        -- drop stops dead on invisible ground right under the hatch.
+        local baseplate = Workspace:FindFirstChild("Baseplate")
+        if baseplate ~= nil and baseplate:IsA("BasePart") then
+            local carveCutters: { BasePart } = {}
+            for _, base in bases do
+                local baseCFrame = base.floor.CFrame
+                local shaftCut = Instance.new("Part")
+                shaftCut.Size = Vector3.new(5.5, 16, 5.5)
+                shaftCut.CFrame = baseCFrame * CFrame.new(-18, -6, 26)
+                shaftCut.Anchored = true
+                shaftCut.Parent = Workspace
+                table.insert(carveCutters, shaftCut)
+                local corridorCut = Instance.new("Part")
+                corridorCut.Size = Vector3.new(7.5, 8, 39)
+                corridorCut.CFrame = baseCFrame * CFrame.new(-18, -7.2, 9)
+                corridorCut.Anchored = true
+                corridorCut.Parent = Workspace
+                table.insert(carveCutters, corridorCut)
+            end
+            local carveOk, carved = pcall(function()
+                return baseplate:SubtractAsync(carveCutters, Enum.CollisionFidelity.PreciseConvexDecomposition)
+            end)
+            for _, cutterPart in carveCutters do
+                cutterPart:Destroy()
+            end
+            if carveOk and carved ~= nil then
+                carved.Name = "Baseplate"
+                carved.UsePartColor = true
+                carved.Color = baseplate.Color
+                carved.Material = baseplate.Material
+                carved.Anchored = true
+                carved.Parent = Workspace
+                baseplate:Destroy()
+            else
+                warn("[BaseService] baseplate carve unavailable, corridors stay sealed")
+            end
+        end
     end)
 
     -- A key withdrawn from one's OWN base and voluntarily dropped goes back
