@@ -86,17 +86,19 @@ local function watchBase(baseModel: Model)
             local baseValue = baseModel:GetAttribute("BaseValue")
             local valueSuffix = if typeof(baseValue) == "number" then ` · 💰{baseValue}` else ""
 
-            if typeof(closedUntil) == "number" and now < closedUntil then
-                label.Text = `🔒 {math.ceil(closedUntil - now)}s{valueSuffix}`
+            -- The owner's name leads the sign in EVERY state
+            local namePrefix = if typeof(ownerName) == "string" then `Base de {ownerName}` else nil
+            if namePrefix == nil then
+                label.Text = ""
+            elseif typeof(closedUntil) == "number" and now < closedUntil then
+                label.Text = `{namePrefix} · 🔒 {math.ceil(closedUntil - now)}s{valueSuffix}`
                 label.TextColor3 = Color3.fromRGB(120, 200, 255)
             elseif typeof(cooldownUntil) == "number" and now < cooldownUntil then
-                label.Text = `⏳ {math.ceil(cooldownUntil - now)}s{valueSuffix}`
+                label.Text = `{namePrefix} · ⏳ {math.ceil(cooldownUntil - now)}s{valueSuffix}`
                 label.TextColor3 = Color3.fromRGB(255, 200, 120)
-            elseif typeof(ownerName) == "string" then
-                label.Text = `{ownerName}'s base{valueSuffix}`
-                label.TextColor3 = Color3.fromRGB(255, 255, 255)
             else
-                label.Text = ""
+                label.Text = `{namePrefix}{valueSuffix}`
+                label.TextColor3 = Color3.fromRGB(255, 255, 255)
             end
             task.wait(0.25)
         end
