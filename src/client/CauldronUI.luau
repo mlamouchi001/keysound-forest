@@ -52,6 +52,25 @@ local function pruneSelection(snapshot: Types.ProfileSnapshot)
     end
 end
 
+-- With no valid mix picked on the screen, the machine's green button and
+-- lever are inert: their prompts are disabled LOCALLY (display-only — the
+-- server re-validates every fusion anyway). Only the screen stays usable.
+local function updateMachinePrompts()
+    local enabled = selectedCount() >= Config.FUSION.MinKeys
+    local basesFolder = Workspace:FindFirstChild("Bases")
+    if basesFolder == nil then
+        return
+    end
+    for _, descendant in basesFolder:GetDescendants() do
+        if
+            descendant:IsA("ProximityPrompt")
+            and (descendant.ObjectText == "CauldronLever" or descendant.ObjectText == "CauldronLoad")
+        then
+            descendant.Enabled = enabled
+        end
+    end
+end
+
 local function selectionValue(snapshot: Types.ProfileSnapshot): number
     local total = 0
     for _, keyInstance in snapshot.Keys do
@@ -411,11 +430,16 @@ rebuild = function(list: ScrollingFrame, estimate: TextLabel, outcomes: Scrollin
     end
 
     rebuildOutcomes(outcomes, snapshot)
+    updateMachinePrompts()
     updateDome(snapshot)
 end
 
 function CauldronUI.Start()
     local panel, list, estimate, outcomes = makeUi()
+    -- The machines may finish building after this client boots: keep the
+    -- button/lever prompts in sync with the (empty) selection at first sight
+    task.delay(3, updateMachinePrompts)
+    updateMachinePrompts()
     if ClientState.Snapshot ~= nil then
         rebuild(list, estimate, outcomes, ClientState.Snapshot :: Types.ProfileSnapshot)
     end
@@ -456,6 +480,7 @@ function CauldronUI.Start()
             selectedIds = {}
             ingredientsLoaded = false
             clearDome() -- the brew swallows the keys; podium updates follow
+            updateMachinePrompts()
         end
     end)
 end
