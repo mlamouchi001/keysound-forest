@@ -234,7 +234,7 @@ local function makeUi(): (Frame, ScrollingFrame, TextLabel)
     estimate.Parent = panel
 
     local list = Instance.new("ScrollingFrame")
-    list.Size = UDim2.new(1, -8, 1, -92)
+    list.Size = UDim2.new(1, -8, 1, -206)
     list.Position = UDim2.fromOffset(4, 44)
     list.BackgroundTransparency = 1
     list.ScrollBarThickness = 6
@@ -247,12 +247,92 @@ local function makeUi(): (Frame, ScrollingFrame, TextLabel)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Parent = list
 
-    return panel, list, estimate
+    -- Exact output chances for the current mix (the recipe odds)
+    local outcomes = Instance.new("ScrollingFrame")
+    outcomes.Size = UDim2.new(1, -16, 0, 108)
+    outcomes.Position = UDim2.new(0, 8, 1, -154)
+    outcomes.BackgroundColor3 = Color3.fromRGB(38, 34, 50)
+    outcomes.ScrollBarThickness = 4
+    outcomes.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    outcomes.CanvasSize = UDim2.new()
+    local outcomesCorner = Instance.new("UICorner")
+    outcomesCorner.CornerRadius = UDim.new(0, 8)
+    outcomesCorner.Parent = outcomes
+    local outcomesLayout = Instance.new("UIListLayout")
+    outcomesLayout.Padding = UDim.new(0, 2)
+    outcomesLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    outcomesLayout.Parent = outcomes
+    local outcomesPadding = Instance.new("UIPadding")
+    outcomesPadding.PaddingTop = UDim.new(0, 6)
+    outcomesPadding.PaddingLeft = UDim.new(0, 8)
+    outcomesPadding.PaddingRight = UDim.new(0, 8)
+    outcomesPadding.Parent = outcomes
+    outcomes.Parent = panel
+
+    return panel, list, estimate, outcomes
 end
 
-local rebuild: (list: ScrollingFrame, estimate: TextLabel, snapshot: Types.ProfileSnapshot) -> ()
+-- One line of the odds panel
+local function addOutcomeLine(outcomes: ScrollingFrame, order: number, text: string, color: Color3, bold: boolean)
+    local line = Instance.new("TextLabel")
+    line.Size = UDim2.new(1, 0, 0, if bold then 22 else 18)
+    line.BackgroundTransparency = 1
+    line.TextXAlignment = Enum.TextXAlignment.Left
+    line.TextScaled = true
+    line.Font = if bold then Enum.Font.GothamBold else Enum.Font.Gotham
+    line.TextColor3 = color
+    line.Text = text
+    line.LayoutOrder = order
+    line.Parent = outcomes
+end
 
-rebuild = function(list: ScrollingFrame, estimate: TextLabel, snapshot: Types.ProfileSnapshot)
+-- The recipe odds: the mix's total value decides the output rarity (certain),
+-- then the exact key is drawn UNIFORMLY among that tier's catalog — the same
+-- rule the server applies, so these percentages are exact.
+local function rebuildOutcomes(outcomes: ScrollingFrame, snapshot: Types.ProfileSnapshot)
+    for _, child in outcomes:GetChildren() do
+        if child:IsA("TextLabel") then
+            child:Destroy()
+        end
+    end
+
+    local count = selectedCount()
+    if count < Config.FUSION.MinKeys then
+        addOutcomeLine(
+            outcomes,
+            1,
+            "🎲 Ajoute des touches pour voir les chances de la recette.",
+            Color3.fromRGB(170, 170, 180),
+            false
+        )
+        return
+    end
+
+    local outputRarity = Config.GetFusionOutputRarity(selectionValue(snapshot), snapshot.Rebirths)
+    local candidates: { Types.KeyDef } = {}
+    for _, keyDef in Config.SOUNDS do
+        if keyDef.rarity == outputRarity.name then
+            table.insert(candidates, keyDef)
+        end
+    end
+    table.sort(candidates, function(a, b)
+        return a.name < b.name
+    end)
+    if #candidates == 0 then
+        return
+    end
+
+    addOutcomeLine(outcomes, 1, `🎲 Sortie garantie : {outputRarity.name} (100%)`, outputRarity.color, true)
+    local percent = 100 / #candidates
+    local percentText = if percent % 1 == 0 then `{percent}%` else string.format("%.1f%%", percent)
+    for index, keyDef in candidates do
+        addOutcomeLine(outcomes, 1 + index, `• {keyDef.name} — {percentText}`, Color3.fromRGB(215, 215, 225), false)
+    end
+end
+
+local rebuild: (list: ScrollingFrame, estimate: TextLabel, outcomes: ScrollingFrame, snapshot: Types.ProfileSnapshot) -> ()
+
+rebuild = function(list: ScrollingFrame, estimate: TextLabel, outcomes: ScrollingFrame, snapshot: Types.ProfileSnapshot)
     pruneSelection(snapshot)
     for _, child in list:GetChildren() do
         if child:IsA("Frame") then
@@ -312,7 +392,7 @@ rebuild = function(list: ScrollingFrame, estimate: TextLabel, snapshot: Types.Pr
                 selectedIds[keyInstance.instanceId] = true
             end
             ingredientsLoaded = false -- new mix: the dome must be reloaded
-            rebuild(list, estimate, snapshot)
+            rebuild(list, estimate, outcomes, snapshot)
         end)
         pickButton.Parent = row
 
@@ -330,16 +410,17 @@ rebuild = function(list: ScrollingFrame, estimate: TextLabel, snapshot: Types.Pr
         estimate.TextColor3 = outputRarity.color
     end
 
+    rebuildOutcomes(outcomes, snapshot)
     updateDome(snapshot)
 end
 
 function CauldronUI.Start()
-    local panel, list, estimate = makeUi()
+    local panel, list, estimate, outcomes = makeUi()
     if ClientState.Snapshot ~= nil then
-        rebuild(list, estimate, ClientState.Snapshot :: Types.ProfileSnapshot)
+        rebuild(list, estimate, outcomes, ClientState.Snapshot :: Types.ProfileSnapshot)
     end
     ClientState.Changed:Connect(function(snapshot: Types.ProfileSnapshot)
-        rebuild(list, estimate, snapshot)
+        rebuild(list, estimate, outcomes, snapshot)
     end)
 
     ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
