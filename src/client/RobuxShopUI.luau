@@ -95,13 +95,16 @@ function RobuxShopUI.Start()
         buttonCorner.CornerRadius = UDim.new(0, 8)
         buttonCorner.Parent = buyButton
 
+        local priceText = if passDef.price ~= nil then `{passDef.price} R$` else "R$"
         if passDef.gamePassId == 0 then
-            buyButton.Text = if passDef.FreeForTesting then "Test\ngratuit" else "Soon"
+            -- Pass not created on the Dashboard yet: show the intended price,
+            -- unbuyable until the real gamePassId is configured
+            buyButton.Text = if passDef.FreeForTesting then "Test\ngratuit" else `Bientôt\n{priceText}`
             buyButton.BackgroundColor3 = Color3.fromRGB(70, 90, 80)
             buyButton.Active = false
             buyButton.AutoButtonColor = false
         else
-            buyButton.Text = "Acheter\nR$"
+            buyButton.Text = `Acheter\n{priceText}`
             buyButton.BackgroundColor3 = Color3.fromRGB(60, 170, 120)
             buyButton.Activated:Connect(function()
                 MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, passDef.gamePassId)

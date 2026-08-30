@@ -493,18 +493,28 @@ Config.MAP = {
 -- Creator Dashboard"; while FreeForTesting is true the items are granted to
 -- everyone so the gameplay can be tested. Flip to false for release (TODO.md).
 --------------------------------------------------------------------------------
+export type GamePassDef = {
+    id: string,
+    name: string,
+    description: string,
+    gamePassId: number,
+    FreeForTesting: boolean,
+    -- display price (R$); the REAL price is set on the Creator Dashboard
+    price: number?,
+}
+
 Config.GAMEPASSES = {
     {
         id = "freeze_slap",
         name = "Freeze Slap",
         description = "Gèle le joueur touché pendant 4 s ❄️",
-        gamePassId = 0,
-        FreeForTesting = true,
+        gamePassId = 0, -- TODO: create the 49 R$ pass on the Creator Dashboard
+        FreeForTesting = false,
+        price = 49,
     },
-} :: { { id: string, name: string, description: string, gamePassId: number, FreeForTesting: boolean } }
+} :: { GamePassDef }
 
-Config.GamePassById =
-    {} :: { [string]: { id: string, name: string, description: string, gamePassId: number, FreeForTesting: boolean } }
+Config.GamePassById = {} :: { [string]: GamePassDef }
 for _, pass in Config.GAMEPASSES do
     Config.GamePassById[pass.id] = pass
 end

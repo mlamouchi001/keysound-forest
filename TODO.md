@@ -40,12 +40,13 @@ lofi minimal.
 Les toasts jouent les sons intégrés définis dans `Config.UI_SOUNDS`
 (Success/Error/Theft/Info). Remplaçables par des uploads au même endroit.
 
-## Game Pass Robux (Freeze Slap) — ⚠️ à créer
+## Game Pass Robux (Freeze Slap, 49 R$) — ⚠️ à créer
 
 1. Creator Dashboard → ton expérience → **Monetization → Passes** → créer
-   "Freeze Slap" (prix Robux au choix).
-2. Coller l'id dans `Config.GAMEPASSES` (`gamePassId`) et passer
-   `FreeForTesting = false` (sinon tout le monde l'a gratuitement !).
+   "Freeze Slap" au prix de **49 Robux**.
+2. Coller l'id dans `Config.GAMEPASSES` (`gamePassId`). `FreeForTesting` est
+   déjà à `false` : tant que l'id n'est pas collé, le pass est affiché
+   « Bientôt 49 R$ » et personne ne l'a.
 
 ## Developer Products à créer — ⚠️ SEUL vrai bloquant restant (Creator Dashboard → Monetization)
 
