@@ -443,10 +443,13 @@ function CauldronUI.Start()
             updateDome(snapshot :: Types.ProfileSnapshot)
             return
         end
-        -- LEVER: run the fusion (server re-validates everything)
+        -- LEVER: run the fusion (server re-validates everything). A valid
+        -- selection is enough — the green button is optional showmanship, so
+        -- the lever can never silently do nothing because of a stale
+        -- "loaded" flag.
         if prompt.ObjectText == "CauldronLever" then
-            if not ingredientsLoaded or selectedCount() < Config.FUSION.MinKeys then
-                panel.Visible = true -- load the dome first
+            if selectedCount() < Config.FUSION.MinKeys then
+                panel.Visible = true -- pick keys on the screen first
                 return
             end
             Remotes.FuseRecipe:FireServer(selectedList())
