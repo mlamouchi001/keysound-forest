@@ -5,6 +5,7 @@
 --   Active-while-equipped (client-rendered): X-Ray, Detectors
 -- All activations are validated server-side (ownership, cooldowns, ranges).
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -165,12 +166,76 @@ local function tryFreezeSlap(player: Player)
     weld.Part0 = targetRoot
     weld.Part1 = ice
     weld.Parent = ice
+    -- Frost overgrowth: tilted shards sprouting from the block's top corners
+    for shardIndex = 1, 3 do
+        local shard = Instance.new("Part")
+        shard.Name = "IceShard"
+        shard.Shape = Enum.PartType.Ball
+        shard.Size = Vector3.new(0.5, 1.6 - shardIndex * 0.25, 0.5)
+        shard.Color = Color3.fromRGB(190, 235, 255)
+        shard.Material = Enum.Material.Ice
+        shard.Transparency = 0.2
+        shard.CanCollide = false
+        shard.Massless = true
+        local shardWeld = Instance.new("Weld")
+        shardWeld.Part0 = ice
+        shardWeld.Part1 = shard
+        shardWeld.C0 = CFrame.new((shardIndex - 2) * 1.4, 3 + (shardIndex % 2) * 0.3, 0)
+            * CFrame.Angles(0, 0, math.rad((shardIndex - 2) * 24))
+        shardWeld.Parent = shard
+        shard.Parent = ice
+    end
+    -- Icy "shing" + burst of frost at the moment of the freeze
+    local freezeSound = Instance.new("Sound")
+    freezeSound.SoundId = "rbxasset://sounds/unsheath.wav"
+    freezeSound.PlaybackSpeed = 1.35
+    freezeSound.Volume = 0.7
+    freezeSound.Parent = ice
+    local frost = Instance.new("ParticleEmitter")
+    frost.Color = ColorSequence.new(Color3.fromRGB(200, 236, 255))
+    frost.LightEmission = 0.7
+    frost.Rate = 5 -- gentle ambient frost while frozen
+    frost.Lifetime = NumberRange.new(0.7, 1.2)
+    frost.Speed = NumberRange.new(1, 3)
+    frost.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.3),
+        NumberSequenceKeypoint.new(1, 0.05),
+    })
+    frost.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.3),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    frost.Parent = ice
     ice.Parent = character
+    freezeSound:Play()
+    frost:Emit(20)
 
     notify(bestTarget, "Theft", `{player.DisplayName} t'a gelé ! ❄️`)
     notify(player, "Success", `{bestTarget.DisplayName} est gelé pendant {Config.FREEZE_SLAP.Duration}s !`)
 
     task.delay(Config.FREEZE_SLAP.Duration, function()
+        -- The block SHATTERS: frost burst + crack where it stood
+        if ice.Parent ~= nil then
+            local burst = Instance.new("Part")
+            burst.Anchored = true
+            burst.CanCollide = false
+            burst.Transparency = 1
+            burst.Size = Vector3.new(1, 1, 1)
+            burst.CFrame = ice.CFrame
+            local shatter = frost:Clone()
+            shatter.Rate = 0
+            shatter.Speed = NumberRange.new(4, 9)
+            shatter.Parent = burst
+            local crack = Instance.new("Sound")
+            crack.SoundId = "rbxasset://sounds/snap.wav"
+            crack.PlaybackSpeed = 0.7
+            crack.Volume = 0.8
+            crack.Parent = burst
+            burst.Parent = Workspace
+            shatter:Emit(28)
+            crack:Play()
+            Debris:AddItem(burst, 2)
+        end
         ice:Destroy()
         if character.Parent ~= nil then
             character:SetAttribute("KsFrozen", nil)
@@ -317,6 +382,17 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             CFrame.new(0, 1.95, 0)
         )
         head.Transparency = 0.25
+        -- Second slab twisted a quarter-turn off: faceted iceberg silhouette
+        local facet = attachPart(
+            handle,
+            "HeadFacet",
+            Enum.PartType.Block,
+            Vector3.new(1.35, 1.7, 0.5),
+            Color3.fromRGB(165, 224, 255),
+            Enum.Material.Glass,
+            CFrame.new(0.1, 2.05, 0) * CFrame.Angles(0, math.rad(28), 0)
+        )
+        facet.Transparency = 0.4
         attachPart(
             handle,
             "Core",
@@ -326,15 +402,42 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             Enum.Material.Neon,
             CFrame.new(0, 1.95, 0)
         )
-        -- Crystal crown: one tall spike flanked by smaller tilted shards
+
+        -- Snowflake engraved on both faces of the head
+        for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+            local engraving = Instance.new("SurfaceGui")
+            engraving.Face = face
+            engraving.CanvasSize = Vector2.new(100, 100)
+            local flake = Instance.new("TextLabel")
+            flake.Size = UDim2.fromScale(1, 1)
+            flake.BackgroundTransparency = 1
+            flake.Text = "❄"
+            flake.TextScaled = true
+            flake.TextColor3 = Color3.fromRGB(235, 250, 255)
+            flake.TextTransparency = 0.25
+            flake.Parent = engraving
+            engraving.Parent = head
+        end
+
+        -- Crystal crown: a two-segment tapered central spike (thick base,
+        -- thin bright tip) flanked by smaller tilted shards
         attachPart(
             handle,
             "CrystalTop",
             Enum.PartType.Ball,
-            Vector3.new(0.45, 1.35, 0.45),
+            Vector3.new(0.5, 1.1, 0.5),
             Color3.fromRGB(200, 244, 255),
             Enum.Material.Neon,
-            CFrame.new(0, 3.2, 0)
+            CFrame.new(0, 3.1, 0)
+        )
+        attachPart(
+            handle,
+            "CrystalTopTip",
+            Enum.PartType.Ball,
+            Vector3.new(0.2, 0.85, 0.2),
+            Color3.fromRGB(225, 250, 255),
+            Enum.Material.Neon,
+            CFrame.new(0, 3.75, 0)
         )
         attachPart(
             handle,
@@ -363,6 +466,18 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             Enum.Material.Neon,
             CFrame.new(0, 2.75, 0.32) * CFrame.Angles(math.rad(24), 0, 0)
         )
+        -- Icicles dripping from the guard's underside
+        for icicleIndex = -1, 1 do
+            attachPart(
+                handle,
+                "Icicle",
+                Enum.PartType.Ball,
+                Vector3.new(0.13, 0.55 - math.abs(icicleIndex) * 0.15, 0.13),
+                Color3.fromRGB(215, 240, 255),
+                Enum.Material.Ice,
+                CFrame.new(icicleIndex * 0.33, 0.48, 0.18)
+            )
+        end
 
         -- Cold aura: cyan glow + drifting frost mist off the head
         local glow = Instance.new("PointLight")
@@ -386,6 +501,18 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         mist.Speed = NumberRange.new(0.5, 1.2)
         mist.Acceleration = Vector3.new(0, 1.2, 0)
         mist.Parent = head
+        -- Tiny bright twinkles dancing on the crystals
+        local sparkle = Instance.new("ParticleEmitter")
+        sparkle.Color = ColorSequence.new(Color3.fromRGB(235, 250, 255))
+        sparkle.LightEmission = 1
+        sparkle.Rate = 3
+        sparkle.Lifetime = NumberRange.new(0.3, 0.6)
+        sparkle.Speed = NumberRange.new(0, 0.4)
+        sparkle.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.16),
+            NumberSequenceKeypoint.new(1, 0),
+        })
+        sparkle.Parent = head
 
         tool.ToolTip = "Clique pour geler le joueur le plus proche ❄️"
         tool.Activated:Connect(function()
