@@ -1142,7 +1142,9 @@ function BaseService.ResetMachine(base: BaseState)
     updateMachineAttributes(base)
 end
 
--- Mini key flying from the owner's hands into the glass jar (replicated)
+-- Mini key flying from the owner's hands into the glass jar (replicated).
+-- Built EXACTLY like the carried keycap (dark base, colored cap, lifetime
+-- letter, mutation look), scaled to 75% so five fit inside the jar.
 local function createJarKey(base: BaseState, keyInstance: Types.KeyInstance, fromPosition: Vector3)
     local keyDef = Config.SOUNDS[keyInstance.keyId]
     if keyDef == nil then
@@ -1150,17 +1152,52 @@ local function createJarKey(base: BaseState, keyInstance: Types.KeyInstance, fro
     end
     local rarity = Config.RarityByName[keyDef.rarity]
     local mutationDef = if keyInstance.mutation ~= nil then Config.MutationById[keyInstance.mutation :: string] else nil
+    local displayColor = if mutationDef ~= nil then mutationDef.color else rarity.color
+
     local mini = Instance.new("Part")
     mini.Name = "JarKey"
-    mini.Size = Vector3.new(1.2, 0.35, 1.2)
-    mini.Color = if mutationDef ~= nil then mutationDef.color else rarity.color
-    mini.Material = if keyInstance.mutation == "gold"
-        then Enum.Material.Metal
-        elseif keyInstance.mutation == "diamond" then Enum.Material.Glass
-        else Enum.Material.SmoothPlastic
+    mini.Size = Vector3.new(1.95, 0.45, 1.95)
+    mini.Color = displayColor:Lerp(Color3.new(0, 0, 0), 0.35)
+    mini.Material = Enum.Material.SmoothPlastic
     mini.Anchored = true
     mini.CanCollide = false
     mini.CFrame = CFrame.new(fromPosition)
+
+    local cap = Instance.new("Part")
+    cap.Name = "Cap"
+    cap.Size = Vector3.new(1.6, 0.38, 1.6)
+    cap.Color = displayColor
+    cap.Material = if keyInstance.mutation == "gold"
+        then Enum.Material.Metal
+        elseif keyInstance.mutation == "diamond" then Enum.Material.Glass
+        elseif rarity.order >= 6 then Enum.Material.Neon
+        else Enum.Material.SmoothPlastic
+    cap.CanCollide = false
+    cap.Massless = true
+    cap.CFrame = mini.CFrame * CFrame.new(0, 0.42, 0)
+    local capWeld = Instance.new("Weld")
+    capWeld.Part0 = mini
+    capWeld.Part1 = cap
+    capWeld.C0 = CFrame.new(0, 0.42, 0)
+    capWeld.Parent = cap
+    cap.Parent = mini
+
+    if keyInstance.letter ~= nil then
+        local luminance = displayColor.R * 0.3 + displayColor.G * 0.6 + displayColor.B * 0.1
+        local gui = Instance.new("SurfaceGui")
+        gui.Face = Enum.NormalId.Top
+        gui.CanvasSize = Vector2.new(80, 80)
+        local letter = Instance.new("TextLabel")
+        letter.Size = UDim2.fromScale(1, 1)
+        letter.BackgroundTransparency = 1
+        letter.Font = Enum.Font.GothamBlack
+        letter.TextScaled = true
+        letter.TextColor3 = if luminance < 0.4 then Color3.fromRGB(240, 240, 240) else Color3.fromRGB(40, 40, 45)
+        letter.Text = keyInstance.letter :: string
+        letter.Parent = gui
+        gui.Parent = cap
+    end
+
     mini.Parent = base.cauldron
     base.machineParts[keyInstance.instanceId] = mini
 
@@ -1168,7 +1205,7 @@ local function createJarKey(base: BaseState, keyInstance: Types.KeyInstance, fro
     local slot = #base.machineQueue
     local ringAngle = slot / Config.FUSION.MaxKeys * 2 * math.pi
     local target = base.dome.Position
-        + Vector3.new(math.cos(ringAngle) * 1.1, (slot % 2) * 0.5 - 0.25, math.sin(ringAngle) * 1.1)
+        + Vector3.new(math.cos(ringAngle) * 1.5, (slot % 2) * 0.5 - 0.25, math.sin(ringAngle) * 1.5)
     TweenService:Create(mini, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
         CFrame = CFrame.new(fromPosition + Vector3.new(0, 2.5, 0)),
     }):Play()
