@@ -370,6 +370,24 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     claimPad.CFrame = cframe * zoneCenter * CFrame.new(0, floorCfg.SlabTopY + padHeight / 2 - cframe.Position.Y, 0)
     claimPad.Parent = model
 
+    -- RAMP through the gate: the claim deck sits at keycap height, above the
+    -- base floor — a wooden ramp bridges the drop instead of a step
+    local rampHigh = floorCfg.CapTopY - cframe.Position.Y -- claim deck top, base-relative
+    local rampLow = floorTop
+    local rampRun = 6.4
+    local rampAngle = math.atan((rampHigh - rampLow) / rampRun)
+    local rampStartZ = -(halfZ + WALL_THICKNESS + 2) -- claim deck's near edge
+    local ramp = Instance.new("Part")
+    ramp.Name = "GateRamp"
+    ramp.Size = Vector3.new(GATE_WIDTH - 1, 0.3, rampRun + 0.8)
+    ramp.Color = Color3.fromRGB(110, 92, 72)
+    ramp.Material = Enum.Material.WoodPlanks
+    ramp.Anchored = true
+    ramp.CFrame = cframe
+        * CFrame.new(0, (rampHigh + rampLow) / 2 - 0.1, rampStartZ + rampRun / 2)
+        * CFrame.Angles(rampAngle, 0, 0)
+    ramp.Parent = model
+
     local claimOutline: { Part } = {}
     local borderSpecs = {
         { size = Vector3.new(CLAIM_ZONE_SIZE + 0.8, 0.3, 0.8), offset = Vector3.new(0, 0, -CLAIM_ZONE_SIZE / 2) },
