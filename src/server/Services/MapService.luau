@@ -180,11 +180,15 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
     end
     local centerX = (piece.minX + piece.maxX) / 2
     local centerZ = (piece.minZ + piece.maxZ) / 2
-    local shadeIndex = rng:NextInteger(1, #KEYCAP_SHADES)
+    -- TWO big territories instead of a per-key mix: the west half of the map
+    -- is CHOCOLATE (browns), the east half is HONEY (yellows), split by a
+    -- gentle deterministic wave so the border doesn't read as a ruler line.
+    local border = 40 * math.sin(centerZ / 60)
+    local shadeFamily = if centerX < border then "brown" else "yellow"
+    -- Shades 1-2 are the browns, 3-4 the yellows (light/dark within a family)
+    local shadeIndex = if shadeFamily == "brown" then rng:NextInteger(1, 2) else rng:NextInteger(3, 4)
     local shade = KEYCAP_SHADES[shadeIndex]
     local darkShade = shade:Lerp(Color3.new(0, 0, 0), 0.35)
-    -- Shades 1-2 are the browns, 3-4 the yellows (default footstep sounds)
-    local shadeFamily = if shadeIndex <= 2 then "brown" else "yellow"
 
     local cap: BasePart
     if template ~= nil then
