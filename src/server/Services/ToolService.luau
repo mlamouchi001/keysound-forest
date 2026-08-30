@@ -146,12 +146,15 @@ local function slapSwingArm(player: Player): boolean
     local shoulder = motor :: Motor6D
     local original = shoulder.C0
 
-    -- Arm held horizontal (forward), then swept around the vertical axis
+    -- Arm raised horizontal, swept around the vertical axis. Formula verified
+    -- EMPIRICALLY (run-in-roblox pose lab on an R15 rig): the yaw must be
+    -- applied BEFORE the pitch — sweep -75° puts the hand at the RIGHT
+    -- (rel x=+2.76) and +80° at the LEFT-FRONT (rel x=-0.63, z=-0.79).
     local function pose(sweep: number)
         if shoulder.Parent ~= nil then
             shoulder.C0 = if isR6
-                then original * CFrame.Angles(0, sweep, math.rad(-90))
-                else original * CFrame.Angles(math.rad(-90), sweep, 0)
+                then original * CFrame.Angles(0, sweep, 0) * CFrame.Angles(0, 0, math.rad(-90))
+                else original * CFrame.Angles(0, sweep, 0) * CFrame.Angles(math.rad(90), 0, 0)
         end
     end
 
