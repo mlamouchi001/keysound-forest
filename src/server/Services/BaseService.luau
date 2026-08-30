@@ -50,6 +50,8 @@ export type BaseState = {
     usedSlots: { [number]: boolean },
     -- owner's name carved on the wooden gate arch
     nameSign: TextLabel,
+    -- per-base spawn point: the owner's character loads HERE, never elsewhere
+    spawnLocation: SpawnLocation,
     -- fuse machine physical state: keys waiting in the glass jar
     cauldron: Part,
     dome: Part,
@@ -884,9 +886,24 @@ local function buildBase(index: number, cframe: CFrame): BaseState
 
     model.Parent = Workspace:FindFirstChild("Bases")
 
+    -- Per-base spawn point (invisible, never auto-picked: it is only used
+    -- through Player.RespawnLocation once this base is assigned)
+    local baseSpawn = Instance.new("SpawnLocation")
+    baseSpawn.Name = "BaseSpawn"
+    baseSpawn.Size = Vector3.new(6, 1, 6)
+    baseSpawn.Transparency = 1
+    baseSpawn.CanCollide = false
+    baseSpawn.Anchored = true
+    baseSpawn.Enabled = true
+    baseSpawn.Neutral = false
+    baseSpawn.Duration = 0
+    baseSpawn.CFrame = cframe * CFrame.new(0, floorTop + 0.5, -8)
+    baseSpawn.Parent = model
+
     local state: BaseState = {
         model = model,
         floor = floorPart,
+        spawnLocation = baseSpawn,
         barrierLever = barrierLever,
         claimSensor = claimSensor,
         claimOutline = claimOutline,
@@ -1547,13 +1564,6 @@ function BaseService.GetBaseOf(player: Player): BaseState?
     return baseOf[player]
 end
 
-local function teleportToBase(player: Player, base: BaseState)
-    local character = player.Character
-    if character ~= nil then
-        character:PivotTo(base.floor.CFrame * CFrame.new(0, 4, 0))
-    end
-end
-
 local function assignBase(player: Player, data: Types.ProfileData)
     if baseOf[player] ~= nil then
         return
@@ -1584,16 +1594,15 @@ local function assignBase(player: Player, data: Types.ProfileData)
     updateBaseValue(base)
 
     baseOf[player] = base
-    -- Teleport home as soon as a character EXISTS (the profile can finish
-    -- loading before the first spawn — never no-op silently)
+    -- ENGINE-guaranteed spawn in the base: the character only ever loads at
+    -- this base's SpawnLocation (CharacterAutoLoads is off), so there is no
+    -- teleport race to lose. LoadCharacter also snaps an already-spawned
+    -- character (Studio timing) straight home.
+    player.RespawnLocation = base.spawnLocation
     task.spawn(function()
-        local character = player.Character or player.CharacterAdded:Wait()
-        if character ~= nil then
-            task.wait(0.1)
-            if baseOf[player] == base and player.Parent ~= nil then
-                teleportToBase(player, base)
-            end
-        end
+        pcall(function()
+            player:LoadCharacter()
+        end)
     end)
 end
 
@@ -1753,14 +1762,22 @@ function BaseService.Init()
         releaseBase(player)
     end)
 
-    -- Respawn -> back to your base. Hook EXISTING players too: in Studio the
-    -- first player often joins before this connection exists.
+    -- CharacterAutoLoads is OFF: the first character load happens in
+    -- assignBase, straight onto the base's SpawnLocation. After a death we
+    -- reload the character ourselves (same guaranteed spawn point).
+    Players.CharacterAutoLoads = false
     local function hookRespawns(player: Player)
-        player.CharacterAdded:Connect(function()
-            task.wait(0.1) -- let the character finish streaming in
-            local base = baseOf[player]
-            if base ~= nil then
-                teleportToBase(player, base)
+        player.CharacterAdded:Connect(function(character)
+            local humanoid = character:WaitForChild("Humanoid", 10)
+            if humanoid ~= nil and humanoid:IsA("Humanoid") then
+                humanoid.Died:Connect(function()
+                    task.wait(4)
+                    if player.Parent ~= nil then
+                        pcall(function()
+                            player:LoadCharacter()
+                        end)
+                    end
+                end)
             end
         end)
     end
