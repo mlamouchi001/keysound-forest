@@ -99,7 +99,7 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
     local baseRow = Instance.new("Frame")
     baseRow.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
     baseRow.BackgroundColor3 = if baseActive then Color3.fromRGB(60, 70, 50) else Color3.fromRGB(45, 45, 55)
-    baseRow.LayoutOrder = -2
+    baseRow.LayoutOrder = -1
     local baseCorner = Instance.new("UICorner")
     baseCorner.CornerRadius = UDim.new(0, 8)
     baseCorner.Parent = baseRow
@@ -138,7 +138,7 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
     local mutedRow = Instance.new("Frame")
     mutedRow.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
     mutedRow.BackgroundColor3 = if mutedActive then Color3.fromRGB(70, 55, 55) else Color3.fromRGB(45, 45, 55)
-    mutedRow.LayoutOrder = -1
+    mutedRow.LayoutOrder = -2
     local mutedCorner = Instance.new("UICorner")
     mutedCorner.CornerRadius = UDim.new(0, 8)
     mutedCorner.Parent = mutedRow
