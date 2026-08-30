@@ -331,20 +331,35 @@ function Melee.Start()
         return tool ~= nil and tool.Name == "Batte"
     end
 
+    local function slapEquipped(): boolean
+        local character = Players.LocalPlayer.Character
+        local tool = if character then character:FindFirstChildOfClass("Tool") else nil
+        return tool ~= nil and tool.Name == "Freeze Slap"
+    end
+
     UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
         if gameProcessed then
             return
         end
         if input.KeyCode == Enum.KeyCode.F then
-            sendHit()
+            if slapEquipped() then
+                Remotes.FreezeSlapHit:FireServer()
+            else
+                sendHit()
+            end
             return
         end
-        -- Tap/click ANYWHERE on the screen swings the bat while it is equipped
-        -- (works on mobile; taps on UI are gameProcessed and ignored)
+        -- Tap/click ANYWHERE on the screen attacks with the equipped weapon —
+        -- bat swing or Freeze Slap (works on mobile; taps on UI are
+        -- gameProcessed and ignored)
         local isTapOrClick = input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch
-        if isTapOrClick and batEquipped() then
-            sendHit()
+        if isTapOrClick then
+            if batEquipped() then
+                sendHit()
+            elseif slapEquipped() then
+                Remotes.FreezeSlapHit:FireServer()
+            end
         end
     end)
 end

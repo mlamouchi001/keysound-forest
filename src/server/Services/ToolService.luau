@@ -776,6 +776,18 @@ end
 --------------------------------------------------------------------------------
 
 function ToolService.Init()
+    -- Tap-anywhere slap attack (client input relay). Hostile input: only
+    -- honored while the slap Tool is actually EQUIPPED; everything else
+    -- (pass ownership, debounce, cooldowns) re-validated in tryFreezeSlap.
+    Remotes.FreezeSlapHit.OnServerEvent:Connect(function(player: Player)
+        local character = player.Character
+        local tool = if character then character:FindFirstChild("Freeze Slap") else nil
+        if tool == nil or not tool:IsA("Tool") then
+            return
+        end
+        tryFreezeSlap(player)
+    end)
+
     DataService.OnProfileLoaded(function(player: Player, _data: Types.ProfileData)
         giveTools(player)
     end)

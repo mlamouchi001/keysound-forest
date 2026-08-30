@@ -20,6 +20,10 @@ local RunService = game:GetService("RunService")
 -- DropKey()
 --   Voluntarily put the carried key down on the ground at the caller's
 --   SERVER-side position. Validates: actually carrying, per-player cooldown.
+-- FreezeSlapHit()
+--   Tap-anywhere attack with the Freeze Slap. No payload. Server validates:
+--   the slap Tool is actually equipped, pass ownership, swing debounce and
+--   freeze cooldown (all inside ToolService.tryFreezeSlap).
 -- SniperShot(targetUserId: number)
 --   Long-range hit. Server validates: number type, caller owns the "sniper"
 --   rebirth item, target exists/carries a key, server-side distance
@@ -50,6 +54,7 @@ local EVENT_NAMES = {
     "CloseBarrier",
     "MeleeHit",
     "DropKey",
+    "FreezeSlapHit",
     "SniperShot",
     "UseCape",
     "BuyRebirthItem",
