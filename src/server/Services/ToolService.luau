@@ -384,7 +384,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         tool.CanBeDropped = false
         -- Held by the STICK: shift the grip point down to the rod under the
         -- heel (the handle's local (0, -2.3, 0)), not the middle of the palm
-        tool.Grip = CFrame.new(0, 2.3, 0)
+        tool.Grip = CFrame.new(0, -2.3, 0)
 
         local handle: BasePart
         local template = getGloveTemplate()
@@ -413,7 +413,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             "Stick",
             Enum.PartType.Cylinder,
             Vector3.new(1.7, 0.32, 0.32),
-            Color3.fromRGB(24, 36, 74),
+            Color3.fromRGB(20, 20, 22),
             Enum.Material.SmoothPlastic,
             CFrame.new(0, -2.35, 0) * CFrame.Angles(0, 0, math.rad(90))
         )
@@ -422,7 +422,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             "StickEnd",
             Enum.PartType.Ball,
             Vector3.new(0.4, 0.4, 0.4),
-            Color3.fromRGB(24, 36, 74),
+            Color3.fromRGB(20, 20, 22),
             Enum.Material.SmoothPlastic,
             CFrame.new(0, -3.2, 0)
         )
