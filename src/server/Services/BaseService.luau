@@ -886,12 +886,14 @@ local function buildBase(index: number, cframe: CFrame): BaseState
 
     model.Parent = Workspace:FindFirstChild("Bases")
 
-    -- Per-base spawn point (invisible, never auto-picked: it is only used
-    -- through Player.RespawnLocation once this base is assigned)
+    -- Per-base SPAWN PAD: a visible wooden disc with a glowing ring, set in
+    -- the base near the gate. Characters load here through
+    -- Player.RespawnLocation once this base is assigned.
     local baseSpawn = Instance.new("SpawnLocation")
     baseSpawn.Name = "BaseSpawn"
-    baseSpawn.Size = Vector3.new(6, 1, 6)
-    baseSpawn.Transparency = 1
+    baseSpawn.Size = Vector3.new(6, 0.3, 6)
+    baseSpawn.Color = Color3.fromRGB(88, 74, 58)
+    baseSpawn.Material = Enum.Material.WoodPlanks
     baseSpawn.CanCollide = false
     baseSpawn.Anchored = true
     baseSpawn.Enabled = true
@@ -901,8 +903,20 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     -- assignBase, always with RespawnLocation already set.
     baseSpawn.Neutral = true
     baseSpawn.Duration = 0
-    baseSpawn.CFrame = cframe * CFrame.new(0, floorTop + 0.5, -8)
+    baseSpawn.CFrame = cframe * CFrame.new(0, floorTop + 0.15, -8)
     baseSpawn.Parent = model
+    -- Glowing ring marking the spawn pad
+    local spawnRing = Instance.new("Part")
+    spawnRing.Name = "BaseSpawnRing"
+    spawnRing.Shape = Enum.PartType.Cylinder
+    spawnRing.Size = Vector3.new(0.12, 7, 7)
+    spawnRing.Color = Color3.fromRGB(140, 220, 255)
+    spawnRing.Material = Enum.Material.Neon
+    spawnRing.Transparency = 0.25
+    spawnRing.CanCollide = false
+    spawnRing.Anchored = true
+    spawnRing.CFrame = cframe * CFrame.new(0, floorTop + 0.08, -8) * CFrame.Angles(0, 0, math.rad(90))
+    spawnRing.Parent = model
 
     local state: BaseState = {
         model = model,
