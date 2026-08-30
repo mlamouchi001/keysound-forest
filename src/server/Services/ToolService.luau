@@ -402,6 +402,36 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         handle.Anchored = false
         handle.Parent = tool
 
+        -- SLEEVE at the wrist: a fabric cuff swallowing the hand's base,
+        -- flaring outward, finished with a glowing frost trim ring
+        attachPart(
+            handle,
+            "Sleeve",
+            Enum.PartType.Cylinder,
+            Vector3.new(1.2, 1.3, 1.3),
+            Color3.fromRGB(38, 84, 176),
+            Enum.Material.Fabric,
+            CFrame.new(0, -1.95, 0) * CFrame.Angles(0, 0, math.rad(90))
+        )
+        attachPart(
+            handle,
+            "SleeveFlare",
+            Enum.PartType.Cylinder,
+            Vector3.new(0.5, 1.55, 1.55),
+            Color3.fromRGB(32, 72, 156),
+            Enum.Material.Fabric,
+            CFrame.new(0, -2.5, 0) * CFrame.Angles(0, 0, math.rad(90))
+        )
+        attachPart(
+            handle,
+            "SleeveTrim",
+            Enum.PartType.Cylinder,
+            Vector3.new(0.22, 1.65, 1.65),
+            Color3.fromRGB(170, 230, 255),
+            Enum.Material.Neon,
+            CFrame.new(0, -2.82, 0) * CFrame.Angles(0, 0, math.rad(90))
+        )
+
         -- Cold aura: cyan glow + drifting frost mist + tiny twinkles
         local glow = Instance.new("PointLight")
         glow.Color = Color3.fromRGB(150, 220, 255)
