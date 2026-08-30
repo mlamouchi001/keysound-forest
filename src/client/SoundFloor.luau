@@ -151,7 +151,7 @@ local function watchCharacter(character: Model)
                     sound.PlaybackSpeed = memeTrack.fallbackPitch
                 end
                 sound:Play()
-            else
+            elseif character:GetAttribute(ATTRIBUTE_NAME) ~= Config.MutedEquipId then
                 local keyId = character:GetAttribute(ATTRIBUTE_NAME)
                 local keyDef = if typeof(keyId) == "string" then Config.SOUNDS[keyId] else nil
                 local pitchScale = 1

@@ -99,7 +99,7 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
     local baseRow = Instance.new("Frame")
     baseRow.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
     baseRow.BackgroundColor3 = if baseActive then Color3.fromRGB(60, 70, 50) else Color3.fromRGB(45, 45, 55)
-    baseRow.LayoutOrder = 0
+    baseRow.LayoutOrder = -2
     local baseCorner = Instance.new("UICorner")
     baseCorner.CornerRadius = UDim.new(0, 8)
     baseCorner.Parent = baseRow
@@ -131,6 +131,45 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
     end)
     baseButton.Parent = baseRow
     baseRow.Parent = list
+
+    -- "No sound" option: deliberate silence. NOT counted as a sound in the
+    -- toggle counter — it is the absence of one.
+    local mutedActive = snapshot.EquippedInstanceId == Config.MutedEquipId
+    local mutedRow = Instance.new("Frame")
+    mutedRow.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
+    mutedRow.BackgroundColor3 = if mutedActive then Color3.fromRGB(70, 55, 55) else Color3.fromRGB(45, 45, 55)
+    mutedRow.LayoutOrder = -1
+    local mutedCorner = Instance.new("UICorner")
+    mutedCorner.CornerRadius = UDim.new(0, 8)
+    mutedCorner.Parent = mutedRow
+
+    local mutedLabel = Instance.new("TextLabel")
+    mutedLabel.Size = UDim2.new(1, -110, 1, 0)
+    mutedLabel.Position = UDim2.fromOffset(10, 0)
+    mutedLabel.BackgroundTransparency = 1
+    mutedLabel.TextXAlignment = Enum.TextXAlignment.Left
+    mutedLabel.TextScaled = true
+    mutedLabel.Font = Enum.Font.Gotham
+    mutedLabel.TextColor3 = Color3.fromRGB(200, 200, 205)
+    mutedLabel.Text = "🔇 Aucun son"
+    mutedLabel.Parent = mutedRow
+
+    local mutedButton = Instance.new("TextButton")
+    mutedButton.Size = UDim2.fromOffset(76, ROW_HEIGHT - 12)
+    mutedButton.Position = UDim2.new(1, -82, 0, 6)
+    mutedButton.TextScaled = true
+    mutedButton.Font = Enum.Font.GothamBold
+    mutedButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    mutedButton.BackgroundColor3 = if mutedActive then Color3.fromRGB(80, 180, 100) else Color3.fromRGB(70, 70, 90)
+    mutedButton.Text = if mutedActive then "✓ On" else "Equip"
+    local mutedButtonCorner = Instance.new("UICorner")
+    mutedButtonCorner.CornerRadius = UDim.new(0, 8)
+    mutedButtonCorner.Parent = mutedButton
+    mutedButton.Activated:Connect(function()
+        Remotes.EquipKey:FireServer(Config.MutedEquipId)
+    end)
+    mutedButton.Parent = mutedRow
+    mutedRow.Parent = list
 
     for order, keyInstance in snapshot.Keys do
         local keyDef = Config.SOUNDS[keyInstance.keyId]

@@ -433,6 +433,10 @@ Config.BASES = {
 --------------------------------------------------------------------------------
 -- Footsteps play the equipped key sound ONLY while walking on the keyboard
 -- floor tiles ("FloorCap"), one note per tile crossed — never inside bases.
+-- Sentinel EquippedInstanceId meaning "deliberately silent": no key sound AND
+-- no base floor sound. Never a real instanceId (GUIDs are 36+ chars).
+Config.MutedEquipId = "muted"
+
 Config.SOUND_FLOOR = {
     MaxHearDistance = 60,
     MinStepSpeed = 4, -- below this horizontal speed, no footsteps

@@ -36,10 +36,15 @@ local function onEquipKey(player: Player, instanceId: unknown)
         if typeof(instanceId) ~= "string" or #instanceId > MAX_INSTANCE_ID_LENGTH then
             return
         end
-        if data.Keys[instanceId] == nil then
-            return -- not owned (hostile or stale request)
+        if instanceId == Config.MutedEquipId then
+            -- Deliberate silence: no key sound, no base floor sound
+            data.EquippedInstanceId = Config.MutedEquipId
+        else
+            if data.Keys[instanceId] == nil then
+                return -- not owned (hostile or stale request)
+            end
+            data.EquippedInstanceId = instanceId
         end
-        data.EquippedInstanceId = instanceId
     end
     DataService.Replicate(player)
 end
@@ -56,9 +61,13 @@ local function applyEquippedAttributes()
         local data = DataService.GetData(player)
         local keyId: string? = nil
         if data ~= nil and data.EquippedInstanceId ~= nil then
-            local keyInstance = data.Keys[data.EquippedInstanceId :: string]
-            if keyInstance ~= nil and Config.SOUNDS[keyInstance.keyId] ~= nil then
-                keyId = keyInstance.keyId
+            if data.EquippedInstanceId == Config.MutedEquipId then
+                keyId = Config.MutedEquipId -- clients render this as silence
+            else
+                local keyInstance = data.Keys[data.EquippedInstanceId :: string]
+                if keyInstance ~= nil and Config.SOUNDS[keyInstance.keyId] ~= nil then
+                    keyId = keyInstance.keyId
+                end
             end
         end
         if character:GetAttribute(ATTRIBUTE_NAME) ~= keyId then
