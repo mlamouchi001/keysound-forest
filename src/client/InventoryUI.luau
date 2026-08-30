@@ -90,7 +90,8 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
             child:Destroy()
         end
     end
-    toggle.Text = `🎵 Son ({#snapshot.Keys})`
+    -- +1: the permanent base sound always counts as an available sound
+    toggle.Text = `🎵 Son ({#snapshot.Keys + 1})`
 
     -- Permanent first row: the BASE SOUND of the floor (honey on yellow keys,
     -- chocolate on brown keys). Selecting it just unequips the current key.
