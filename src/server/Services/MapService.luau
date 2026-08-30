@@ -128,57 +128,111 @@ end
 
 local MIN_PIECE_SIZE = 0.6 -- drop unnoticeable slivers
 
-local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: boolean)
+-- One SMOOTH frustum built once by CSG (a block minus four tilted planes):
+-- real sloped sides from top to bottom, cloned and rescaled for every key.
+-- Returns nil when runtime CSG is unavailable (the caller falls back to steps).
+local function buildFrustumTemplate(): BasePart?
+    local block = Instance.new("Part")
+    block.Size = Vector3.new(5, 2.2, 5)
+    block.CFrame = CFrame.new(0, -80, 0) -- assembled out of sight
+    block.Anchored = true
+    block.Parent = Workspace
+
+    -- Each cutter's inner face runs from the block's bottom edge (±2.5) up to
+    -- an inset top edge (±1.95): slope ratio 0.25 over the full height
+    local cutters: { BasePart } = {}
+    local tilt = -math.atan(0.25)
+    for side = 0, 3 do
+        local cutter = Instance.new("Part")
+        cutter.Size = Vector3.new(7.5, 4, 2)
+        cutter.Anchored = true
+        cutter.CFrame = block.CFrame
+            * CFrame.Angles(0, side * math.pi / 2, 0)
+            * CFrame.new(0, 0, 2.225)
+            * CFrame.Angles(tilt, 0, 0)
+            * CFrame.new(0, 0, 1)
+        cutter.Parent = Workspace
+        table.insert(cutters, cutter)
+    end
+
+    local ok, result = pcall(function()
+        return block:SubtractAsync(cutters, Enum.CollisionFidelity.Box)
+    end)
+    for _, cutter in cutters do
+        cutter:Destroy()
+    end
+    block:Destroy()
+    if not ok or result == nil then
+        warn("[MapService] frustum CSG unavailable, falling back to stepped keycaps")
+        return nil
+    end
+    result.UsePartColor = true
+    result.Anchored = true
+    result.CanCollide = true
+    result.CastShadow = false
+    result.Material = Enum.Material.SmoothPlastic
+    return result
+end
+
+local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: boolean, template: BasePart?)
     local floorConfig = Config.MAP.KEYFLOOR
     local sizeX = piece.maxX - piece.minX
     local sizeZ = piece.maxZ - piece.minZ
     if sizeX < MIN_PIECE_SIZE or sizeZ < MIN_PIECE_SIZE then
         return
     end
-    local capCenterY = floorConfig.CapTopY - floorConfig.CapHeight / 2
     local centerX = (piece.minX + piece.maxX) / 2
     local centerZ = (piece.minZ + piece.maxZ) / 2
     local shade = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)]
     local darkShade = shade:Lerp(Color3.new(0, 0, 0), 0.35)
-    -- Dark base block: its exposed top rim around the raised plate reads as a
-    -- 3D bevel, and its sides are the keycap's dark flanks
-    local cap = makePart({
-        Name = "FloorCap",
-        Size = Vector3.new(sizeX, floorConfig.CapHeight, sizeZ),
-        CFrame = CFrame.new(centerX, capCenterY, centerZ),
-        Color = darkShade,
-        Material = Enum.Material.SmoothPlastic,
-        CastShadow = false,
-    }, folder)
 
-    -- Pyramid profile: each key widens from top to bottom in stair steps.
-    -- The bottom step fills the WHOLE grid cell so neighbouring keys touch;
-    -- the middle step sits between it and the cap. Darker toward the ground.
-    local skirtHeight = 0.75
-    makePart({
-        Name = "FloorSkirt",
-        Size = Vector3.new(sizeX + floorConfig.Gap, skirtHeight, sizeZ + floorConfig.Gap),
-        CFrame = CFrame.new(centerX, floorConfig.SlabTopY + skirtHeight / 2, centerZ),
-        Color = darkShade:Lerp(Color3.new(0, 0, 0), 0.25),
-        Material = Enum.Material.SmoothPlastic,
-        CastShadow = false,
-    }, cap)
-    local midHeight = 0.7
-    makePart({
-        Name = "FloorMid",
-        Size = Vector3.new(sizeX + floorConfig.Gap / 2, midHeight, sizeZ + floorConfig.Gap / 2),
-        CFrame = CFrame.new(centerX, floorConfig.SlabTopY + skirtHeight + midHeight / 2, centerZ),
-        Color = darkShade:Lerp(Color3.new(0, 0, 0), 0.12),
-        Material = Enum.Material.SmoothPlastic,
-        CastShadow = false,
-    }, cap)
+    local cap: BasePart
+    if template ~= nil then
+        -- Smooth pyramid: full grid cell at the bottom (glued to neighbours),
+        -- tapering continuously to the top — no stair steps
+        cap = template:Clone()
+        cap.Name = "FloorCap"
+        cap.Size =
+            Vector3.new(sizeX + floorConfig.Gap, floorConfig.CapTopY - floorConfig.SlabTopY, sizeZ + floorConfig.Gap)
+        cap.CFrame = CFrame.new(centerX, (floorConfig.CapTopY + floorConfig.SlabTopY) / 2, centerZ)
+        cap.Color = darkShade
+        cap.Parent = folder
+    else
+        -- Fallback (no runtime CSG): dark block with stepped pyramid tiers
+        cap = makePart({
+            Name = "FloorCap",
+            Size = Vector3.new(sizeX, floorConfig.CapHeight, sizeZ),
+            CFrame = CFrame.new(centerX, floorConfig.CapTopY - floorConfig.CapHeight / 2, centerZ),
+            Color = darkShade,
+            Material = Enum.Material.SmoothPlastic,
+            CastShadow = false,
+        }, folder)
+        local skirtHeight = 0.75
+        makePart({
+            Name = "FloorSkirt",
+            Size = Vector3.new(sizeX + floorConfig.Gap, skirtHeight, sizeZ + floorConfig.Gap),
+            CFrame = CFrame.new(centerX, floorConfig.SlabTopY + skirtHeight / 2, centerZ),
+            Color = darkShade:Lerp(Color3.new(0, 0, 0), 0.25),
+            Material = Enum.Material.SmoothPlastic,
+            CastShadow = false,
+        }, cap)
+        local midHeight = 0.7
+        makePart({
+            Name = "FloorMid",
+            Size = Vector3.new(sizeX + floorConfig.Gap / 2, midHeight, sizeZ + floorConfig.Gap / 2),
+            CFrame = CFrame.new(centerX, floorConfig.SlabTopY + skirtHeight + midHeight / 2, centerZ),
+            Color = darkShade:Lerp(Color3.new(0, 0, 0), 0.12),
+            Material = Enum.Material.SmoothPlastic,
+            CastShadow = false,
+        }, cap)
+    end
 
     -- Raised, inset top plate: real 3D relief. Its own top face is painted
     -- with a rounded pastel Frame, so the plate's corners show the dark base
     -- through — the top corners read ROUNDED without any dome
     local plateSizeX = sizeX - 0.55
     local plateSizeZ = sizeZ - 0.55
-    local host: Part = cap
+    local host: BasePart = cap
     if plateSizeX >= 0.8 and plateSizeZ >= 0.8 then
         host = makePart({
             Name = "FloorTop",
@@ -224,6 +278,9 @@ local function buildKeyFloor(rng: Random, parent: Instance)
     local capHalf = (pitch - floorConfig.Gap) / 2
     local half = floorConfig.HalfExtent
 
+    -- Smooth pyramid template shared by every key (nil -> stepped fallback)
+    local frustumTemplate = buildFrustumTemplate()
+
     buildExclusions()
 
     local folder = Instance.new("Folder")
@@ -265,7 +322,7 @@ local function buildKeyFloor(rng: Random, parent: Instance)
                 and (pieces[1].maxX - pieces[1].minX) >= capHalf * 2 - 0.01
                 and (pieces[1].maxZ - pieces[1].minZ) >= capHalf * 2 - 0.01
             for _, piece in pieces do
-                placeCap(rng, folder, piece, isWhole)
+                placeCap(rng, folder, piece, isWhole, frustumTemplate)
             end
         end
     end
