@@ -151,15 +151,24 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
         CastShadow = false,
     }, folder)
 
-    -- Base skirt: fills the WHOLE grid cell (cap size + gap), so neighbouring
-    -- skirts touch exactly — the keys are glued together at the bottom, and
-    -- the grooves only remain in the upper part of the caps
-    local skirtHeight = 0.35
+    -- Pyramid profile: each key widens from top to bottom in stair steps.
+    -- The bottom step fills the WHOLE grid cell so neighbouring keys touch;
+    -- the middle step sits between it and the cap. Darker toward the ground.
+    local skirtHeight = 0.75
     makePart({
         Name = "FloorSkirt",
         Size = Vector3.new(sizeX + floorConfig.Gap, skirtHeight, sizeZ + floorConfig.Gap),
         CFrame = CFrame.new(centerX, floorConfig.SlabTopY + skirtHeight / 2, centerZ),
-        Color = darkShade:Lerp(Color3.new(0, 0, 0), 0.15),
+        Color = darkShade:Lerp(Color3.new(0, 0, 0), 0.25),
+        Material = Enum.Material.SmoothPlastic,
+        CastShadow = false,
+    }, cap)
+    local midHeight = 0.7
+    makePart({
+        Name = "FloorMid",
+        Size = Vector3.new(sizeX + floorConfig.Gap / 2, midHeight, sizeZ + floorConfig.Gap / 2),
+        CFrame = CFrame.new(centerX, floorConfig.SlabTopY + skirtHeight + midHeight / 2, centerZ),
+        Color = darkShade:Lerp(Color3.new(0, 0, 0), 0.12),
         Material = Enum.Material.SmoothPlastic,
         CastShadow = false,
     }, cap)

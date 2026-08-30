@@ -120,9 +120,13 @@ local function watchCharacter(character: Model)
         local result =
             Workspace:Raycast(root.Position, Vector3.new(0, -Config.SOUND_FLOOR.GroundRayLength, 0), rayParams)
         local hit: Instance? = if result then result.Instance else nil
-        -- Feet usually land on the raised plate: resolve to its parent cap
-        if hit ~= nil and hit.Name == FLOOR_PLATE_NAME then
-            hit = hit.Parent
+        -- Feet usually land on one of the cap's stacked tiers (top plate,
+        -- pyramid steps): resolve any child part to its parent cap
+        if hit ~= nil and hit.Name ~= FLOOR_TILE_NAME then
+            local parent = hit.Parent
+            if parent ~= nil and parent.Name == FLOOR_TILE_NAME then
+                hit = parent
+            end
         end
         if hit == nil or hit.Name ~= FLOOR_TILE_NAME or not hit:IsA("BasePart") then
             lastTile = nil -- stepping off the keyboard resets the trigger
