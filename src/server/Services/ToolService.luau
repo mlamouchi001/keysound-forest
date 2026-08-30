@@ -5,6 +5,7 @@
 --   Active-while-equipped (client-rendered): X-Ray, Detectors
 -- All activations are validated server-side (ownership, cooldowns, ranges).
 
+local AssetService = game:GetService("AssetService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -251,6 +252,29 @@ end
 -- Tool building
 --------------------------------------------------------------------------------
 
+-- Real cartoon HAND mesh for the Freeze Slap (public MeshPart asset,
+-- shape verified from its thumbnail: a flat open five-finger slap hand).
+-- Fetched once at runtime and cloned per player; nil if the fetch fails.
+local HAND_MESH_ID = "rbxassetid://430045991"
+local gloveTemplate: BasePart? = nil
+local gloveTemplateTried = false
+local function getGloveTemplate(): BasePart?
+    if not gloveTemplateTried then
+        gloveTemplateTried = true
+        local ok, part = pcall(function()
+            return AssetService:CreateMeshPartAsync(HAND_MESH_ID, {
+                CollisionFidelity = Enum.CollisionFidelity.Box,
+            })
+        end)
+        if ok and part ~= nil then
+            gloveTemplate = part
+        else
+            warn("[ToolService] hand mesh unavailable, using the simple pad glove")
+        end
+    end
+    return gloveTemplate
+end
+
 local function makeTool(name: string, handleSize: Vector3, color: Color3, material: Enum.Material): (Tool, Part)
     local tool = Instance.new("Tool")
     tool.Name = name
@@ -349,117 +373,34 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         return tool
     end
     if itemId == "freeze_slap" then
-        -- ONE-PIECE smooth blue slap glove: palm, fingers, thumb and wrist are
-        -- FUSED into a single seamless CSG union — not welded-together parts.
-        -- Falls back to a simple rounded pad if runtime CSG is unavailable.
+        -- The slap is a REAL cartoon hand mesh (Slap-Battles silhouette),
+        -- tinted icy blue, with the cold glow/frost aura. Fallback: a simple
+        -- rounded pad if the mesh cannot be fetched.
         local BLUE = Color3.fromRGB(62, 132, 240)
+        local tool = Instance.new("Tool")
+        tool.Name = "Freeze Slap"
+        tool.RequiresHandle = true
+        tool.CanBeDropped = false
 
-        local staging: { BasePart } = {}
-        local function stage(shape: Enum.PartType, size: Vector3, cframe: CFrame): BasePart
-            local part = Instance.new("Part")
-            part.Shape = shape
-            part.Size = size
-            part.CFrame = CFrame.new(0, -140, 0) * cframe -- assembled out of sight
-            part.Anchored = true
-            part.Parent = Workspace
-            table.insert(staging, part)
-            return part
-        end
-
-        -- FLAT cartoon hand (Steal-a-Brainrot slap style): every piece is a
-        -- thin 0.45-stud slab; fingertips and the palm heel are cylinders laid
-        -- along the depth axis so the silhouette reads perfectly rounded.
-        local DEPTH = 0.45
-        local flat = CFrame.Angles(0, math.rad(90), 0) -- cylinder axis -> depth
-        stage(Enum.PartType.Block, Vector3.new(2, 1.7, DEPTH), CFrame.new(0, 1.65, 0)) -- palm
-        stage(Enum.PartType.Cylinder, Vector3.new(DEPTH, 2, 2), CFrame.new(0, 0.95, 0) * flat) -- rounded heel
-        stage(Enum.PartType.Block, Vector3.new(0.9, 0.9, DEPTH), CFrame.new(0, 0.35, 0)) -- wrist
-        local fingerHeights = { 1, 1.3, 1.2, 0.9 }
-        for fingerIndex, fingerHeight in fingerHeights do
-            local x = -0.75 + (fingerIndex - 1) * 0.49
-            stage(Enum.PartType.Block, Vector3.new(0.44, fingerHeight, DEPTH), CFrame.new(x, 2.5 + fingerHeight / 2, 0))
-            stage(Enum.PartType.Cylinder, Vector3.new(DEPTH, 0.44, 0.44), CFrame.new(x, 2.5 + fingerHeight, 0) * flat)
-        end
-        -- Thumb splayed off the side, rounded tip
-        stage(
-            Enum.PartType.Block,
-            Vector3.new(0.44, 1, DEPTH),
-            CFrame.new(1.2, 1.95, 0) * CFrame.Angles(0, 0, math.rad(-35))
-        )
-        stage(Enum.PartType.Cylinder, Vector3.new(DEPTH, 0.44, 0.44), CFrame.new(1.49, 2.36, 0) * flat)
-
-        local seed = table.remove(staging, 1) :: BasePart
-        local ok, union = pcall(function()
-            return seed:UnionAsync(staging, Enum.CollisionFidelity.Box)
-        end)
-        seed:Destroy()
-        for _, part in staging do
-            part:Destroy()
-        end
-
-        local tool: Tool
         local handle: BasePart
-        local cuffOffsetY: number
-        if ok and union ~= nil then
-            tool = Instance.new("Tool")
-            tool.Name = "Freeze Slap"
-            tool.RequiresHandle = true
-            tool.CanBeDropped = false
-            union.Name = "Handle"
-            union.UsePartColor = true
-            union.Color = BLUE
-            union.Material = Enum.Material.SmoothPlastic
-            union.Anchored = false
-            union.CanCollide = false
-            union.Massless = true
-            union.Parent = tool
-            handle = union
-            cuffOffsetY = -1.65 -- wrist, relative to the union's center
+        local template = getGloveTemplate()
+        if template ~= nil then
+            local mesh = template:Clone()
+            mesh.Size = mesh.Size * (3.6 / math.max(mesh.Size.Y, 0.1)) -- slap-sized
+            handle = mesh
         else
-            warn("[ToolService] glove CSG unavailable, using the simple pad glove")
-            local fallbackTool, fallbackHandle =
-                makeTool("Freeze Slap", Vector3.new(0.7, 0.7, 0.7), BLUE, Enum.Material.SmoothPlastic)
-            attachPart(
-                fallbackHandle,
-                "Palm",
-                Enum.PartType.Ball,
-                Vector3.new(2, 2.6, 0.45),
-                BLUE,
-                Enum.Material.SmoothPlastic,
-                CFrame.new(0, 1.5, 0)
-            )
-            tool = fallbackTool
-            handle = fallbackHandle
-            cuffOffsetY = 0.55
+            local pad = Instance.new("Part")
+            pad.Shape = Enum.PartType.Ball
+            pad.Size = Vector3.new(2, 2.8, 0.5)
+            handle = pad
         end
-        -- Neon frost cuff: a smooth ring around the wrist (a separate
-        -- accessory by design — the glove itself is one piece)
-        attachPart(
-            handle,
-            "Cuff",
-            Enum.PartType.Cylinder,
-            Vector3.new(0.35, 1.25, 1.25),
-            Color3.fromRGB(170, 230, 255),
-            Enum.Material.Neon,
-            CFrame.new(0, cuffOffsetY, 0) * CFrame.Angles(0, 0, math.rad(90))
-        )
-
-        -- Snowflake stamped on both faces of the palm
-        for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-            local engraving = Instance.new("SurfaceGui")
-            engraving.Face = face
-            engraving.CanvasSize = Vector2.new(100, 100)
-            local flake = Instance.new("TextLabel")
-            flake.Size = UDim2.fromScale(0.8, 0.8)
-            flake.Position = UDim2.fromScale(0.1, 0.1)
-            flake.BackgroundTransparency = 1
-            flake.Text = "\u{2744}"
-            flake.TextScaled = true
-            flake.TextColor3 = Color3.fromRGB(225, 245, 255)
-            flake.TextTransparency = 0.2
-            flake.Parent = engraving
-            engraving.Parent = handle
-        end
+        handle.Name = "Handle"
+        handle.Color = BLUE
+        handle.Material = Enum.Material.SmoothPlastic
+        handle.CanCollide = false
+        handle.Massless = true
+        handle.Anchored = false
+        handle.Parent = tool
 
         -- Cold aura: cyan glow + drifting frost mist + tiny twinkles
         local glow = Instance.new("PointLight")
