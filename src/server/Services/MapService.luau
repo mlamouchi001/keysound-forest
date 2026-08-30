@@ -43,15 +43,12 @@ local MUSHROOM_CAP_COLORS = {
     Color3.fromRGB(222, 206, 178), -- pale button
 }
 local MUSHROOM_STEM_COLOR = Color3.fromRGB(232, 224, 208)
--- Colorful mechanical-keyboard look: pastel multicolor caps, dark letters
+-- Warm woody keyboard look: light/dark browns and light/deep yellows
 local KEYCAP_SHADES = {
-    Color3.fromRGB(255, 182, 193), -- pink
-    Color3.fromRGB(173, 216, 230), -- light blue
-    Color3.fromRGB(191, 237, 204), -- mint
-    Color3.fromRGB(255, 236, 170), -- butter yellow
-    Color3.fromRGB(216, 191, 235), -- lavender
-    Color3.fromRGB(255, 205, 178), -- peach
-    Color3.fromRGB(240, 240, 242), -- off-white
+    Color3.fromRGB(184, 144, 102), -- light brown
+    Color3.fromRGB(122, 87, 56), -- dark brown
+    Color3.fromRGB(242, 216, 140), -- light yellow
+    Color3.fromRGB(214, 176, 88), -- deeper yellow
 }
 
 local MapService = {}
@@ -257,8 +254,10 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
     top.Parent = gui
     gui.Parent = host
 
-    -- Random cosmetic letter (whole caps only; cut pieces stay blank)
+    -- Random cosmetic letter (whole caps only; cut pieces stay blank),
+    -- contrast-checked against the cap shade (dark browns get pale letters)
     if withLetter and rng:NextNumber() <= floorConfig.LetterChance then
+        local luminance = shade.R * 0.3 + shade.G * 0.6 + shade.B * 0.1
         local letter = Instance.new("TextLabel")
         letter.Size = UDim2.fromScale(0.6, 0.6)
         letter.Position = UDim2.fromScale(0.2, 0.2)
@@ -266,7 +265,7 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
         letter.Font = Enum.Font.GothamBold
         letter.TextScaled = true
         letter.TextTransparency = 0.15
-        letter.TextColor3 = Color3.fromRGB(72, 72, 82)
+        letter.TextColor3 = if luminance < 0.45 then Color3.fromRGB(235, 226, 210) else Color3.fromRGB(74, 58, 40)
         letter.Text = string.char(rng:NextInteger(65, 90))
         letter.Parent = top
     end
