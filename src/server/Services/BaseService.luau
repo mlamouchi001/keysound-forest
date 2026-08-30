@@ -1672,9 +1672,10 @@ function BaseService.Init()
     -- (a single yielding web call), then cloned into every base. Bases are
     -- fully usable with solid floors until the swap lands.
     task.spawn(function()
+        local templateCFrame = CFrame.new(0, -120, 0)
         local template = Instance.new("Part")
         template.Size = FLOOR_SIZE
-        template.CFrame = CFrame.new(0, -120, 0)
+        template.CFrame = templateCFrame
         template.Anchored = true
         template.Parent = Workspace
         local cutter = Instance.new("Part")
@@ -1696,53 +1697,94 @@ function BaseService.Init()
         cutFloor.Color = Color3.fromRGB(120, 100, 80)
         cutFloor.Material = Enum.Material.WoodPlanks
         cutFloor.Anchored = true
+        -- A CSG union picks its OWN origin (measured ~2.5 studs off the
+        -- source part): carry the union's real offset into every clone so
+        -- the geometry lands exactly where the original floor was
+        local resultOffset = templateCFrame:ToObjectSpace(cutFloor.CFrame)
         for _, base in bases do
             local newFloor = cutFloor:Clone()
-            newFloor.CFrame = base.floor.CFrame
+            newFloor.CFrame = base.floor.CFrame * resultOffset
             newFloor.Parent = base.model
             base.floor:Destroy()
             base.floor = newFloor
         end
         cutFloor:Destroy()
 
-        -- Carve the SHAFT + CORRIDOR out of the BASEPLATE: the underground
-        -- gallery sits inside its solid 20-stud slab, so without this the
-        -- drop stops dead on invisible ground right under the hatch.
+        -- Open the underground: REBUILD the baseplate as plain solid
+        -- rectangles around each base's shaft+corridor footprint. NO CSG on
+        -- the giant plate — measured: its collision decomposition creates
+        -- phantom hulls ~2.5 studs above the ground that block everything.
         local baseplate = Workspace:FindFirstChild("Baseplate")
         if baseplate ~= nil and baseplate:IsA("BasePart") then
-            local carveCutters: { BasePart } = {}
+            type GroundRect = { minX: number, maxX: number, minZ: number, maxZ: number }
+            local half = baseplate.Size.X / 2
+            local pieces: { GroundRect } = { { minX = -half, maxX = half, minZ = -half, maxZ = half } }
+            local holes: { GroundRect } = {}
+            local function addHole(worldCFrame: CFrame, halfX: number, halfZ: number)
+                -- bases are cardinal-aligned: swap extents for 90°/270° yaws
+                local alignedZ = math.abs(worldCFrame.LookVector.Z) > 0.5
+                local hx = if alignedZ then halfX else halfZ
+                local hz = if alignedZ then halfZ else halfX
+                local position = worldCFrame.Position
+                table.insert(holes, {
+                    minX = position.X - hx,
+                    maxX = position.X + hx,
+                    minZ = position.Z - hz,
+                    maxZ = position.Z + hz,
+                })
+            end
             for _, base in bases do
-                local baseCFrame = base.floor.CFrame
-                local shaftCut = Instance.new("Part")
-                shaftCut.Size = Vector3.new(7.5, 16, 7.5)
-                shaftCut.CFrame = baseCFrame * CFrame.new(-18, -6, 26)
-                shaftCut.Anchored = true
-                shaftCut.Parent = Workspace
-                table.insert(carveCutters, shaftCut)
-                local corridorCut = Instance.new("Part")
-                corridorCut.Size = Vector3.new(7.5, 8, 41)
-                corridorCut.CFrame = baseCFrame * CFrame.new(-18, -7.2, 9.5)
-                corridorCut.Anchored = true
-                corridorCut.Parent = Workspace
-                table.insert(carveCutters, corridorCut)
+                addHole(base.floor.CFrame * CFrame.new(-18, 0, 26), 3.75, 3.75) -- shaft
+                addHole(base.floor.CFrame * CFrame.new(-18, 0, 9.5), 3.75, 20.5) -- corridor
             end
-            local carveOk, carved = pcall(function()
-                return baseplate:SubtractAsync(carveCutters, Enum.CollisionFidelity.PreciseConvexDecomposition)
-            end)
-            for _, cutterPart in carveCutters do
-                cutterPart:Destroy()
+            for _, hole in holes do
+                local remaining: { GroundRect } = {}
+                for _, piece in pieces do
+                    local ix1 = math.max(piece.minX, hole.minX)
+                    local ix2 = math.min(piece.maxX, hole.maxX)
+                    local iz1 = math.max(piece.minZ, hole.minZ)
+                    local iz2 = math.min(piece.maxZ, hole.maxZ)
+                    if ix1 >= ix2 or iz1 >= iz2 then
+                        table.insert(remaining, piece)
+                    else
+                        if ix1 > piece.minX then
+                            table.insert(
+                                remaining,
+                                { minX = piece.minX, maxX = ix1, minZ = piece.minZ, maxZ = piece.maxZ }
+                            )
+                        end
+                        if ix2 < piece.maxX then
+                            table.insert(
+                                remaining,
+                                { minX = ix2, maxX = piece.maxX, minZ = piece.minZ, maxZ = piece.maxZ }
+                            )
+                        end
+                        if iz1 > piece.minZ then
+                            table.insert(remaining, { minX = ix1, maxX = ix2, minZ = piece.minZ, maxZ = iz1 })
+                        end
+                        if iz2 < piece.maxZ then
+                            table.insert(remaining, { minX = ix1, maxX = ix2, minZ = iz2, maxZ = piece.maxZ })
+                        end
+                    end
+                end
+                pieces = remaining
             end
-            if carveOk and carved ~= nil then
-                carved.Name = "Baseplate"
-                carved.UsePartColor = true
-                carved.Color = baseplate.Color
-                carved.Material = baseplate.Material
-                carved.Anchored = true
-                carved.Parent = Workspace
-                baseplate:Destroy()
-            else
-                warn("[BaseService] baseplate carve unavailable, corridors stay sealed")
+            local groundFolder = Instance.new("Folder")
+            groundFolder.Name = "Ground"
+            for _, piece in pieces do
+                local slab = Instance.new("Part")
+                slab.Name = "Ground"
+                slab.Anchored = true
+                slab.Locked = true
+                slab.Size = Vector3.new(piece.maxX - piece.minX, baseplate.Size.Y, piece.maxZ - piece.minZ)
+                slab.CFrame =
+                    CFrame.new((piece.minX + piece.maxX) / 2, baseplate.Position.Y, (piece.minZ + piece.maxZ) / 2)
+                slab.Color = baseplate.Color
+                slab.Material = baseplate.Material
+                slab.Parent = groundFolder
             end
+            groundFolder.Parent = Workspace
+            baseplate:Destroy()
         end
     end)
 
