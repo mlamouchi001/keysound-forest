@@ -349,142 +349,78 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         return tool
     end
     if itemId == "freeze_slap" then
-        -- Glacier mace: frosted grip with pommel and guard, a translucent
-        -- glass slab head around a glowing core, crowned with tilted ice
-        -- crystals, plus a cold glow and drifting frost mist
-        local tool, handle =
-            makeTool("Freeze Slap", Vector3.new(0.35, 1.5, 0.35), Color3.fromRGB(96, 128, 158), Enum.Material.Ice)
+        -- BLUE SLAP GLOVE (Slap-Battles style): one big blocky icy hand —
+        -- palm, four fingers and a thumb — wearing a neon frost cuff, with
+        -- the cold glow/mist aura. The freeze effect itself is unchanged.
+        local BLUE = Color3.fromRGB(62, 132, 240)
+        local BLUE_LIGHT = Color3.fromRGB(96, 164, 255)
+        local tool, handle = makeTool("Freeze Slap", Vector3.new(0.85, 0.8, 0.85), BLUE, Enum.Material.SmoothPlastic)
+        local palm = attachPart(
+            handle,
+            "Palm",
+            Enum.PartType.Block,
+            Vector3.new(1.9, 2, 0.68),
+            BLUE_LIGHT,
+            Enum.Material.SmoothPlastic,
+            CFrame.new(0, 1.55, 0)
+        )
+        -- Four fingers along the palm's top edge, middle ones taller
+        local fingerHeights = { 0.95, 1.25, 1.15, 0.85 }
+        for fingerIndex, fingerHeight in fingerHeights do
+            attachPart(
+                handle,
+                "Finger",
+                Enum.PartType.Block,
+                Vector3.new(0.4, fingerHeight, 0.62),
+                BLUE,
+                Enum.Material.SmoothPlastic,
+                CFrame.new(-0.72 + (fingerIndex - 1) * 0.48, 2.55 + fingerHeight / 2, 0)
+            )
+        end
+        -- Thumb splayed off the palm's side
         attachPart(
             handle,
-            "Pommel",
-            Enum.PartType.Ball,
-            Vector3.new(0.55, 0.55, 0.55),
-            Color3.fromRGB(165, 212, 250),
-            Enum.Material.Ice,
-            CFrame.new(0, -0.85, 0)
+            "Thumb",
+            Enum.PartType.Block,
+            Vector3.new(0.42, 1.05, 0.62),
+            BLUE,
+            Enum.Material.SmoothPlastic,
+            CFrame.new(1.12, 1.85, 0) * CFrame.Angles(0, 0, math.rad(-30))
         )
+        -- Neon frost cuff at the wrist
         attachPart(
             handle,
-            "Guard",
+            "Cuff",
             Enum.PartType.Block,
-            Vector3.new(0.95, 0.18, 0.6),
-            Color3.fromRGB(205, 235, 255),
-            Enum.Material.Ice,
-            CFrame.new(0, 0.78, 0)
-        )
-        local head = attachPart(
-            handle,
-            "Head",
-            Enum.PartType.Block,
-            Vector3.new(1.7, 2, 0.55),
-            Color3.fromRGB(150, 215, 255),
-            Enum.Material.Glass,
-            CFrame.new(0, 1.95, 0)
-        )
-        head.Transparency = 0.25
-        -- Second slab twisted a quarter-turn off: faceted iceberg silhouette
-        local facet = attachPart(
-            handle,
-            "HeadFacet",
-            Enum.PartType.Block,
-            Vector3.new(1.35, 1.7, 0.5),
-            Color3.fromRGB(165, 224, 255),
-            Enum.Material.Glass,
-            CFrame.new(0.1, 2.05, 0) * CFrame.Angles(0, math.rad(28), 0)
-        )
-        facet.Transparency = 0.4
-        attachPart(
-            handle,
-            "Core",
-            Enum.PartType.Block,
-            Vector3.new(0.9, 1.3, 0.22),
-            Color3.fromRGB(175, 240, 255),
+            Vector3.new(1.25, 0.35, 1),
+            Color3.fromRGB(170, 230, 255),
             Enum.Material.Neon,
-            CFrame.new(0, 1.95, 0)
+            CFrame.new(0, 0.6, 0)
         )
 
-        -- Snowflake engraved on both faces of the head
+        -- Snowflake stamped on both faces of the palm
         for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
             local engraving = Instance.new("SurfaceGui")
             engraving.Face = face
             engraving.CanvasSize = Vector2.new(100, 100)
             local flake = Instance.new("TextLabel")
-            flake.Size = UDim2.fromScale(1, 1)
+            flake.Size = UDim2.fromScale(0.8, 0.8)
+            flake.Position = UDim2.fromScale(0.1, 0.1)
             flake.BackgroundTransparency = 1
-            flake.Text = "❄"
+            flake.Text = "\u{2744}"
             flake.TextScaled = true
-            flake.TextColor3 = Color3.fromRGB(235, 250, 255)
-            flake.TextTransparency = 0.25
+            flake.TextColor3 = Color3.fromRGB(225, 245, 255)
+            flake.TextTransparency = 0.2
             flake.Parent = engraving
-            engraving.Parent = head
+            engraving.Parent = palm
         end
 
-        -- Crystal crown: a two-segment tapered central spike (thick base,
-        -- thin bright tip) flanked by smaller tilted shards
-        attachPart(
-            handle,
-            "CrystalTop",
-            Enum.PartType.Ball,
-            Vector3.new(0.5, 1.1, 0.5),
-            Color3.fromRGB(200, 244, 255),
-            Enum.Material.Neon,
-            CFrame.new(0, 3.1, 0)
-        )
-        attachPart(
-            handle,
-            "CrystalTopTip",
-            Enum.PartType.Ball,
-            Vector3.new(0.2, 0.85, 0.2),
-            Color3.fromRGB(225, 250, 255),
-            Enum.Material.Neon,
-            CFrame.new(0, 3.75, 0)
-        )
-        attachPart(
-            handle,
-            "CrystalLeft",
-            Enum.PartType.Ball,
-            Vector3.new(0.3, 0.95, 0.3),
-            Color3.fromRGB(185, 232, 255),
-            Enum.Material.Ice,
-            CFrame.new(-0.72, 2.95, 0) * CFrame.Angles(0, 0, math.rad(22))
-        )
-        attachPart(
-            handle,
-            "CrystalRight",
-            Enum.PartType.Ball,
-            Vector3.new(0.32, 0.85, 0.32),
-            Color3.fromRGB(185, 232, 255),
-            Enum.Material.Ice,
-            CFrame.new(0.72, 2.9, 0) * CFrame.Angles(0, 0, math.rad(-18))
-        )
-        attachPart(
-            handle,
-            "CrystalFront",
-            Enum.PartType.Ball,
-            Vector3.new(0.24, 0.55, 0.24),
-            Color3.fromRGB(210, 248, 255),
-            Enum.Material.Neon,
-            CFrame.new(0, 2.75, 0.32) * CFrame.Angles(math.rad(24), 0, 0)
-        )
-        -- Icicles dripping from the guard's underside
-        for icicleIndex = -1, 1 do
-            attachPart(
-                handle,
-                "Icicle",
-                Enum.PartType.Ball,
-                Vector3.new(0.13, 0.55 - math.abs(icicleIndex) * 0.15, 0.13),
-                Color3.fromRGB(215, 240, 255),
-                Enum.Material.Ice,
-                CFrame.new(icicleIndex * 0.33, 0.48, 0.18)
-            )
-        end
-
-        -- Cold aura: cyan glow + drifting frost mist off the head
+        -- Cold aura: cyan glow + drifting frost mist + tiny twinkles
         local glow = Instance.new("PointLight")
         glow.Color = Color3.fromRGB(150, 220, 255)
         glow.Brightness = 1.4
         glow.Range = 9
-        glow.Parent = head
+        glow.Parent = palm
         local mist = Instance.new("ParticleEmitter")
         mist.Color = ColorSequence.new(Color3.fromRGB(190, 230, 255))
         mist.LightEmission = 0.6
@@ -500,8 +436,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         mist.Lifetime = NumberRange.new(0.8, 1.4)
         mist.Speed = NumberRange.new(0.5, 1.2)
         mist.Acceleration = Vector3.new(0, 1.2, 0)
-        mist.Parent = head
-        -- Tiny bright twinkles dancing on the crystals
+        mist.Parent = palm
         local sparkle = Instance.new("ParticleEmitter")
         sparkle.Color = ColorSequence.new(Color3.fromRGB(235, 250, 255))
         sparkle.LightEmission = 1
@@ -512,7 +447,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             NumberSequenceKeypoint.new(0, 0.16),
             NumberSequenceKeypoint.new(1, 0),
         })
-        sparkle.Parent = head
+        sparkle.Parent = palm
 
         tool.ToolTip = "Clique pour geler le joueur le plus proche ❄️"
         tool.Activated:Connect(function()
