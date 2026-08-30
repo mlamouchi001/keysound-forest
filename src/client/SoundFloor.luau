@@ -154,15 +154,28 @@ local function watchCharacter(character: Model)
             else
                 local keyId = character:GetAttribute(ATTRIBUTE_NAME)
                 local keyDef = if typeof(keyId) == "string" then Config.SOUNDS[keyId] else nil
+                local pitchScale = 1
+                if keyDef == nil then
+                    -- No key equipped yet: base sound by TILE color — honey
+                    -- stretch on yellow keys, chocolate snap on brown keys
+                    local family = hit:GetAttribute("ShadeFamily")
+                    local default = if typeof(family) == "string"
+                        then Config.SOUND_FLOOR.DefaultStepSounds[family]
+                        else nil
+                    if default ~= nil then
+                        keyDef = Config.SOUNDS[default.keyId]
+                        pitchScale = default.pitch
+                    end
+                end
                 if keyDef ~= nil then
                     if keyDef.soundAssetId ~= "rbxassetid://0" then
                         -- Uploaded ASMR recording
                         sound.SoundId = keyDef.soundAssetId
-                        sound.PlaybackSpeed = keyDef.soundPitch or 1
+                        sound.PlaybackSpeed = (keyDef.soundPitch or 1) * pitchScale
                     else
                         -- Not uploaded yet: engine fallback keeps the game audible
                         sound.SoundId = keyDef.fallbackId or keyDef.soundAssetId
-                        sound.PlaybackSpeed = keyDef.fallbackPitch or 1
+                        sound.PlaybackSpeed = (keyDef.fallbackPitch or 1) * pitchScale
                     end
                     sound:Play()
                     if keyDef.layerAssetId ~= nil then

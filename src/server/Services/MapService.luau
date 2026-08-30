@@ -180,8 +180,11 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
     end
     local centerX = (piece.minX + piece.maxX) / 2
     local centerZ = (piece.minZ + piece.maxZ) / 2
-    local shade = KEYCAP_SHADES[rng:NextInteger(1, #KEYCAP_SHADES)]
+    local shadeIndex = rng:NextInteger(1, #KEYCAP_SHADES)
+    local shade = KEYCAP_SHADES[shadeIndex]
     local darkShade = shade:Lerp(Color3.new(0, 0, 0), 0.35)
+    -- Shades 1-2 are the browns, 3-4 the yellows (default footstep sounds)
+    local shadeFamily = if shadeIndex <= 2 then "brown" else "yellow"
 
     local cap: BasePart
     if template ~= nil then
@@ -223,6 +226,8 @@ local function placeCap(rng: Random, folder: Instance, piece: Aabb, withLetter: 
             CastShadow = false,
         }, cap)
     end
+    -- Read by SoundFloor: the default footstep sound depends on the color
+    cap:SetAttribute("ShadeFamily", shadeFamily)
 
     -- Raised, inset top plate: real 3D relief. Its own top face is painted
     -- with a rounded pastel Frame, so the plate's corners show the dark base

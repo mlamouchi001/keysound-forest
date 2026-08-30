@@ -437,6 +437,13 @@ Config.SOUND_FLOOR = {
     MaxHearDistance = 60,
     MinStepSpeed = 4, -- below this horizontal speed, no footsteps
     GroundRayLength = 8, -- downward raycast to identify the tile underfoot
+    -- Base sounds BEFORE any key is equipped, per tile color family (the
+    -- "ShadeFamily" attribute MapService stamps on each floor key):
+    -- honey-like stretch on the yellow keys, chocolate snap on the brown ones.
+    DefaultStepSounds = {
+        yellow = { keyId = "rare_caramel_stretch", pitch = 0.85 },
+        brown = { keyId = "rare_chocolate_snap", pitch = 1 },
+    } :: { [string]: { keyId: string, pitch: number } },
 }
 
 --------------------------------------------------------------------------------
