@@ -349,64 +349,88 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         return tool
     end
     if itemId == "freeze_slap" then
-        -- BLUE SLAP GLOVE, smooth edition: rounded palm pad, capsule fingers
-        -- (cylinders with ball tips) and a rounded thumb — no hard block edges.
+        -- ONE-PIECE smooth blue slap glove: palm, fingers, thumb and wrist are
+        -- FUSED into a single seamless CSG union — not welded-together parts.
+        -- Falls back to a simple rounded pad if runtime CSG is unavailable.
         local BLUE = Color3.fromRGB(62, 132, 240)
-        local BLUE_LIGHT = Color3.fromRGB(96, 164, 255)
-        local tool, handle = makeTool("Freeze Slap", Vector3.new(0.7, 0.7, 0.7), BLUE, Enum.Material.SmoothPlastic)
-        -- Smooth palm pad: a squashed sphere instead of a slab
-        local palm = attachPart(
-            handle,
-            "Palm",
-            Enum.PartType.Ball,
-            Vector3.new(1.95, 2.15, 0.8),
-            BLUE_LIGHT,
-            Enum.Material.SmoothPlastic,
-            CFrame.new(0, 1.5, 0)
-        )
-        -- Capsule fingers: vertical cylinder + ball tip, middle ones taller
+
+        local staging: { BasePart } = {}
+        local function stage(shape: Enum.PartType, size: Vector3, cframe: CFrame): BasePart
+            local part = Instance.new("Part")
+            part.Shape = shape
+            part.Size = size
+            part.CFrame = CFrame.new(0, -140, 0) * cframe -- assembled out of sight
+            part.Anchored = true
+            part.Parent = Workspace
+            table.insert(staging, part)
+            return part
+        end
+
+        stage(Enum.PartType.Ball, Vector3.new(1.95, 2.15, 0.8), CFrame.new(0, 1.5, 0)) -- palm pad
         local fingerHeights = { 0.85, 1.15, 1.05, 0.75 }
         for fingerIndex, fingerHeight in fingerHeights do
             local x = -0.68 + (fingerIndex - 1) * 0.455
-            attachPart(
-                handle,
-                "Finger",
+            stage(
                 Enum.PartType.Cylinder,
                 Vector3.new(fingerHeight, 0.42, 0.42),
-                BLUE,
-                Enum.Material.SmoothPlastic,
                 CFrame.new(x, 2.3 + fingerHeight / 2, 0) * CFrame.Angles(0, 0, math.rad(90))
             )
-            attachPart(
-                handle,
-                "FingerTip",
-                Enum.PartType.Ball,
-                Vector3.new(0.42, 0.42, 0.42),
-                BLUE,
-                Enum.Material.SmoothPlastic,
-                CFrame.new(x, 2.3 + fingerHeight, 0)
-            )
+            stage(Enum.PartType.Ball, Vector3.new(0.42, 0.42, 0.42), CFrame.new(x, 2.3 + fingerHeight, 0))
         end
-        -- Rounded thumb splayed off the palm's side
-        attachPart(
-            handle,
-            "Thumb",
+        stage(
             Enum.PartType.Cylinder,
             Vector3.new(0.95, 0.44, 0.44),
-            BLUE,
-            Enum.Material.SmoothPlastic,
             CFrame.new(1.05, 1.8, 0) * CFrame.Angles(0, 0, math.rad(60))
         )
-        attachPart(
-            handle,
-            "ThumbTip",
-            Enum.PartType.Ball,
-            Vector3.new(0.44, 0.44, 0.44),
-            BLUE,
-            Enum.Material.SmoothPlastic,
-            CFrame.new(1.29, 2.21, 0)
-        )
-        -- Neon frost cuff: a smooth ring around the wrist
+        stage(Enum.PartType.Ball, Vector3.new(0.44, 0.44, 0.44), CFrame.new(1.29, 2.21, 0))
+        stage(Enum.PartType.Ball, Vector3.new(0.75, 0.95, 0.75), CFrame.new(0, 0.45, 0)) -- wrist
+
+        local seed = table.remove(staging, 1) :: BasePart
+        local ok, union = pcall(function()
+            return seed:UnionAsync(staging, Enum.CollisionFidelity.Box)
+        end)
+        seed:Destroy()
+        for _, part in staging do
+            part:Destroy()
+        end
+
+        local tool: Tool
+        local handle: BasePart
+        local cuffOffsetY: number
+        if ok and union ~= nil then
+            tool = Instance.new("Tool")
+            tool.Name = "Freeze Slap"
+            tool.RequiresHandle = true
+            tool.CanBeDropped = false
+            union.Name = "Handle"
+            union.UsePartColor = true
+            union.Color = BLUE
+            union.Material = Enum.Material.SmoothPlastic
+            union.Anchored = false
+            union.CanCollide = false
+            union.Massless = true
+            union.Parent = tool
+            handle = union
+            cuffOffsetY = -1.35 -- wrist, relative to the union's center
+        else
+            warn("[ToolService] glove CSG unavailable, using the simple pad glove")
+            local fallbackTool, fallbackHandle =
+                makeTool("Freeze Slap", Vector3.new(0.7, 0.7, 0.7), BLUE, Enum.Material.SmoothPlastic)
+            attachPart(
+                fallbackHandle,
+                "Palm",
+                Enum.PartType.Ball,
+                Vector3.new(1.95, 2.15, 0.8),
+                BLUE,
+                Enum.Material.SmoothPlastic,
+                CFrame.new(0, 1.5, 0)
+            )
+            tool = fallbackTool
+            handle = fallbackHandle
+            cuffOffsetY = 0.55
+        end
+        -- Neon frost cuff: a smooth ring around the wrist (a separate
+        -- accessory by design — the glove itself is one piece)
         attachPart(
             handle,
             "Cuff",
@@ -414,7 +438,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             Vector3.new(0.35, 1.25, 1.25),
             Color3.fromRGB(170, 230, 255),
             Enum.Material.Neon,
-            CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.rad(90))
+            CFrame.new(0, cuffOffsetY, 0) * CFrame.Angles(0, 0, math.rad(90))
         )
 
         -- Snowflake stamped on both faces of the palm
@@ -431,7 +455,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             flake.TextColor3 = Color3.fromRGB(225, 245, 255)
             flake.TextTransparency = 0.2
             flake.Parent = engraving
-            engraving.Parent = palm
+            engraving.Parent = handle
         end
 
         -- Cold aura: cyan glow + drifting frost mist + tiny twinkles
@@ -439,7 +463,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         glow.Color = Color3.fromRGB(150, 220, 255)
         glow.Brightness = 1.4
         glow.Range = 9
-        glow.Parent = palm
+        glow.Parent = handle
         local mist = Instance.new("ParticleEmitter")
         mist.Color = ColorSequence.new(Color3.fromRGB(190, 230, 255))
         mist.LightEmission = 0.6
@@ -455,7 +479,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         mist.Lifetime = NumberRange.new(0.8, 1.4)
         mist.Speed = NumberRange.new(0.5, 1.2)
         mist.Acceleration = Vector3.new(0, 1.2, 0)
-        mist.Parent = palm
+        mist.Parent = handle
         local sparkle = Instance.new("ParticleEmitter")
         sparkle.Color = ColorSequence.new(Color3.fromRGB(235, 250, 255))
         sparkle.LightEmission = 1
@@ -466,7 +490,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             NumberSequenceKeypoint.new(0, 0.16),
             NumberSequenceKeypoint.new(1, 0),
         })
-        sparkle.Parent = palm
+        sparkle.Parent = handle
 
         tool.ToolTip = "Clique pour geler le joueur le plus proche ❄️"
         tool.Activated:Connect(function()
