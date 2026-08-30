@@ -92,6 +92,45 @@ local function rebuild(list: ScrollingFrame, toggle: TextButton, snapshot: Types
     end
     toggle.Text = `🎵 Son ({#snapshot.Keys})`
 
+    -- Permanent first row: the BASE SOUND of the floor (honey on yellow keys,
+    -- chocolate on brown keys). Selecting it just unequips the current key.
+    local baseActive = snapshot.EquippedInstanceId == nil
+    local baseRow = Instance.new("Frame")
+    baseRow.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
+    baseRow.BackgroundColor3 = if baseActive then Color3.fromRGB(60, 70, 50) else Color3.fromRGB(45, 45, 55)
+    baseRow.LayoutOrder = 0
+    local baseCorner = Instance.new("UICorner")
+    baseCorner.CornerRadius = UDim.new(0, 8)
+    baseCorner.Parent = baseRow
+
+    local baseLabel = Instance.new("TextLabel")
+    baseLabel.Size = UDim2.new(1, -110, 1, 0)
+    baseLabel.Position = UDim2.fromOffset(10, 0)
+    baseLabel.BackgroundTransparency = 1
+    baseLabel.TextXAlignment = Enum.TextXAlignment.Left
+    baseLabel.TextScaled = true
+    baseLabel.Font = Enum.Font.Gotham
+    baseLabel.TextColor3 = Color3.fromRGB(235, 235, 235)
+    baseLabel.Text = "🍯🍫 Son de base (sol)"
+    baseLabel.Parent = baseRow
+
+    local baseButton = Instance.new("TextButton")
+    baseButton.Size = UDim2.fromOffset(76, ROW_HEIGHT - 12)
+    baseButton.Position = UDim2.new(1, -82, 0, 6)
+    baseButton.TextScaled = true
+    baseButton.Font = Enum.Font.GothamBold
+    baseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    baseButton.BackgroundColor3 = if baseActive then Color3.fromRGB(80, 180, 100) else Color3.fromRGB(70, 70, 90)
+    baseButton.Text = if baseActive then "✓ On" else "Equip"
+    local baseButtonCorner = Instance.new("UICorner")
+    baseButtonCorner.CornerRadius = UDim.new(0, 8)
+    baseButtonCorner.Parent = baseButton
+    baseButton.Activated:Connect(function()
+        Remotes.EquipKey:FireServer(nil)
+    end)
+    baseButton.Parent = baseRow
+    baseRow.Parent = list
+
     for order, keyInstance in snapshot.Keys do
         local keyDef = Config.SOUNDS[keyInstance.keyId]
         if keyDef == nil then
