@@ -99,6 +99,16 @@ local function countKeys(data: Types.ProfileData): number
     return count
 end
 
+-- Key slot layout: two rows along the side walls, central walkway free.
+-- Single source of truth for BOTH the floor pads and the display podiums.
+local function slotOffset(slotIndex: number): (number, number)
+    local side = (slotIndex - 1) % 2
+    local row = (slotIndex - 1) // 2
+    local x = if side == 0 then -18 else 18
+    local z = -18 + row * 7
+    return x, z
+end
+
 local function buildBase(index: number, cframe: CFrame): BaseState
     local model = Instance.new("Model")
     model.Name = `Base_{index}`
@@ -160,6 +170,28 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         wall.Anchored = true
         wall.CFrame = cframe * CFrame.new(spec.offset)
         wall.Parent = structure
+    end
+
+    -- Square pads marking every key slot on the floor (visible even when the
+    -- slot is empty): dark frame with a lighter wooden inlay
+    for slotIndex = 1, Config.BASES.SlotCount do
+        local slotX, slotZ = slotOffset(slotIndex)
+        local pad = Instance.new("Part")
+        pad.Name = "SlotPad"
+        pad.Size = Vector3.new(4.4, 0.12, 4.4)
+        pad.Color = Color3.fromRGB(56, 46, 38)
+        pad.Material = Enum.Material.SmoothPlastic
+        pad.Anchored = true
+        pad.CFrame = cframe * CFrame.new(slotX, floorTop + 0.06, slotZ)
+        pad.Parent = structure
+        local inlay = Instance.new("Part")
+        inlay.Name = "SlotPadInlay"
+        inlay.Size = Vector3.new(3.5, 0.12, 3.5)
+        inlay.Color = Color3.fromRGB(158, 132, 96)
+        inlay.Material = Enum.Material.WoodPlanks
+        inlay.Anchored = true
+        inlay.CFrame = cframe * CFrame.new(slotX, floorTop + 0.14, slotZ)
+        inlay.Parent = structure
     end
 
     -- Invisible anchor above the arch: the client hangs the big base sign
@@ -827,10 +859,7 @@ end
 
 -- Two rows along the side walls, leaving the central walkway free
 local function slotCFrame(base: BaseState, slotIndex: number): CFrame
-    local side = (slotIndex - 1) % 2
-    local row = (slotIndex - 1) // 2
-    local x = if side == 0 then -18 else 18
-    local z = -18 + row * 7
+    local x, z = slotOffset(slotIndex)
     return base.floor.CFrame * CFrame.new(x, base.floor.Size.Y / 2 + 1, z)
 end
 
