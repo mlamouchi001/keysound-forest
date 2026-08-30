@@ -483,7 +483,7 @@ Config.MAP = {
         CapHeight = 3.4, -- tall caps: deep grooves and a bigger press travel
         CapTopY = 2.6, -- world height of the cap surface
         SlabTopY = 0.4, -- world height of the groove floor
-        PressDepth = 1, -- how far a cap sinks underfoot
+        PressDepth = 1.6, -- how far a cap sinks underfoot
         PressSeconds = 0.07, -- sink duration (release is ~2x slower)
     },
 }
