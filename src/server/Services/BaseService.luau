@@ -21,7 +21,9 @@ local DataService = require(script.Parent.DataService)
 local DISTANCE_TOLERANCE = 1.5
 -- Steal-a-Brainrot-style base: a walled enclosure with ONE front gate covered
 -- by the energy barrier, and key podiums lined along the side walls.
-local FLOOR_SIZE = Vector3.new(48, 1, 64)
+-- Floor top must clear the keyboard slab (Config.MAP.KEYFLOOR.SlabTopY = 1):
+-- coplanar surfaces z-fight. 1.4 thick at y 0.5 -> top at 1.2, safely above.
+local FLOOR_SIZE = Vector3.new(48, 1.4, 64)
 local WALL_HEIGHT = 12
 local WALL_THICKNESS = 2
 local GATE_WIDTH = 14
