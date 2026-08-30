@@ -389,19 +389,25 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     claimSensor.CFrame = cframe * zoneCenter * CFrame.new(0, Config.MAP.KEYFLOOR.CapTopY + 2.5, 0)
     claimSensor.Parent = model
 
-    -- FUSE MACHINE: a detailed alchemy rig. The main pot keeps the name
-    -- "Cauldron" for CauldronService's nearest-machine lookup; pulling the
-    -- lever opens the fusion menu on the player's client (CauldronUI).
+    -- FUSE MACHINE, Steal-a-Brainrot style: a round metal pedestal carrying
+    -- a BIG glass fusion chamber (the loaded keys orbit inside it — the part
+    -- is named "Dome" for CauldronUI's preview), glowing green rings, a domed
+    -- cap with an antenna, two side tanks fed by pipes, and a tilted console
+    -- (screen + green load button + lever). The collidable core keeps the
+    -- name "Cauldron" for CauldronService's nearest-machine lookup.
     local machineBase = cframe * CFrame.new(0, floorTop, halfZ - 5)
+    local METAL_DARK = Color3.fromRGB(58, 52, 74)
+    local METAL_MID = Color3.fromRGB(84, 76, 108)
+    local NEON_GREEN = Color3.fromRGB(96, 255, 160)
 
-    local fuseMachine = Instance.new("Part") -- the pot (collidable anchor)
+    local fuseMachine = Instance.new("Part") -- chamber base drum (collidable anchor)
     fuseMachine.Name = "Cauldron"
     fuseMachine.Shape = Enum.PartType.Cylinder
-    fuseMachine.Size = Vector3.new(4.5, 6.5, 6.5)
-    fuseMachine.Color = Color3.fromRGB(52, 48, 58)
-    fuseMachine.Material = Enum.Material.DiamondPlate
+    fuseMachine.Size = Vector3.new(1, 6.6, 6.6)
+    fuseMachine.Color = METAL_MID
+    fuseMachine.Material = Enum.Material.Metal
     fuseMachine.Anchored = true
-    fuseMachine.CFrame = machineBase * CFrame.new(0, 3.2, 0) * CFrame.Angles(0, 0, math.pi / 2)
+    fuseMachine.CFrame = machineBase * CFrame.new(0, 2.6, 0) * CFrame.Angles(0, 0, math.pi / 2)
     fuseMachine.Parent = model
 
     local function machinePart(
@@ -427,365 +433,259 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         return part
     end
 
-    -- Rim, glowing brew and glass dome on top of the pot
+    local upright = CFrame.Angles(0, 0, math.pi / 2) -- cylinder axis -> vertical
+
+    -- Round stepped pedestal
     machinePart(
-        "Rim",
+        "PedestalLow",
         Enum.PartType.Cylinder,
-        Vector3.new(0.7, 7.2, 7.2),
-        Color3.fromRGB(80, 74, 90),
+        Vector3.new(0.6, 9.4, 9.4),
+        METAL_DARK,
         Enum.Material.Metal,
-        CFrame.new(0, 6.3, 0) * CFrame.Angles(0, 0, math.pi / 2)
+        CFrame.new(0, 0.3, 0) * upright
     )
-    local brew = machinePart(
-        "Brew",
+    machinePart(
+        "PedestalHigh",
         Enum.PartType.Cylinder,
-        Vector3.new(0.35, 5.9, 5.9),
-        Color3.fromRGB(180, 95, 255),
-        Enum.Material.Neon,
-        CFrame.new(0, 6.45, 0) * CFrame.Angles(0, 0, math.pi / 2)
+        Vector3.new(1, 7.6, 7.6),
+        METAL_MID,
+        Enum.Material.DiamondPlate,
+        CFrame.new(0, 1.1, 0) * upright
     )
+
+    -- BIG glass fusion chamber (the dome preview orbits at its center)
     machinePart(
         "Dome",
-        Enum.PartType.Ball,
-        Vector3.new(5.4, 4.2, 5.4),
-        Color3.fromRGB(200, 225, 255),
+        Enum.PartType.Cylinder,
+        Vector3.new(5.2, 6, 6),
+        Color3.fromRGB(168, 235, 225),
         Enum.Material.Glass,
-        CFrame.new(0, 7.6, 0),
+        CFrame.new(0, 5.7, 0) * upright,
         0.55
     )
-
-    -- Three angled legs and the ember bed glowing underneath
-    for legIndex = 1, 3 do
-        local legAngle = legIndex / 3 * 2 * math.pi
-        machinePart(
-            "Leg",
-            Enum.PartType.Block,
-            Vector3.new(0.7, 2.4, 0.7),
-            Color3.fromRGB(35, 32, 40),
-            Enum.Material.Metal,
-            CFrame.new(math.cos(legAngle) * 2.6, 1, math.sin(legAngle) * 2.6) * CFrame.Angles(0.12, 0, 0)
-        )
-    end
-    local embers = machinePart(
-        "Embers",
+    -- Energy core humming inside the chamber
+    local core = machinePart(
+        "EnergyCore",
         Enum.PartType.Cylinder,
-        Vector3.new(0.5, 4.6, 4.6),
-        Color3.fromRGB(255, 120, 40),
+        Vector3.new(5, 0.5, 0.5),
+        NEON_GREEN,
         Enum.Material.Neon,
-        CFrame.new(0, 0.35, 0) * CFrame.Angles(0, 0, math.pi / 2)
+        CFrame.new(0, 5.7, 0) * upright,
+        0.2
     )
-    local emberLight = Instance.new("PointLight")
-    emberLight.Color = Color3.fromRGB(255, 140, 60)
-    emberLight.Range = 10
-    emberLight.Brightness = 1.4
-    emberLight.Parent = embers
+    local coreLight = Instance.new("PointLight")
+    coreLight.Color = NEON_GREEN
+    coreLight.Brightness = 1.2
+    coreLight.Range = 14
+    coreLight.Parent = core
 
-    -- Side boiler tank connected by an elbow pipe, plus the intake funnel
+    -- Glowing rings sealing the chamber top and bottom
     machinePart(
-        "Boiler",
+        "RingLow",
         Enum.PartType.Cylinder,
-        Vector3.new(4.2, 2.6, 2.6),
-        Color3.fromRGB(120, 90, 70),
-        Enum.Material.CorrodedMetal,
-        CFrame.new(4.2, 2.1, 0.6) * CFrame.Angles(0, 0, math.pi / 2)
+        Vector3.new(0.3, 6.8, 6.8),
+        NEON_GREEN,
+        Enum.Material.Neon,
+        CFrame.new(0, 3.05, 0) * upright
     )
     machinePart(
-        "Pipe",
+        "RingHigh",
         Enum.PartType.Cylinder,
-        Vector3.new(3.4, 0.7, 0.7),
-        Color3.fromRGB(85, 80, 95),
-        Enum.Material.Metal,
-        CFrame.new(2.5, 5.2, 0.6) * CFrame.Angles(0, 0, math.rad(35))
-    )
-    machinePart(
-        "Funnel",
-        Enum.PartType.Cylinder,
-        Vector3.new(1.6, 3.4, 3.4),
-        Color3.fromRGB(80, 74, 90),
-        Enum.Material.Metal,
-        CFrame.new(0, 9.6, 0) * CFrame.Angles(0, 0, math.pi / 2)
+        Vector3.new(0.3, 6.8, 6.8),
+        NEON_GREEN,
+        Enum.Material.Neon,
+        CFrame.new(0, 8.35, 0) * upright
     )
 
-    -- Riveted bands around the pot, a pouring spigot, and a smaller second
-    -- funnel stage (fakes a cone)
-    for _, bandY in { 2.1, 4.6 } do
+    -- Domed cap with antenna
+    machinePart(
+        "Cap",
+        Enum.PartType.Cylinder,
+        Vector3.new(0.9, 7, 7),
+        METAL_MID,
+        Enum.Material.Metal,
+        CFrame.new(0, 8.9, 0) * upright
+    )
+    machinePart(
+        "CapDome",
+        Enum.PartType.Ball,
+        Vector3.new(4.6, 1.9, 4.6),
+        METAL_DARK,
+        Enum.Material.Metal,
+        CFrame.new(0, 9.6, 0)
+    )
+    machinePart(
+        "Antenna",
+        Enum.PartType.Cylinder,
+        Vector3.new(1.4, 0.28, 0.28),
+        METAL_DARK,
+        Enum.Material.Metal,
+        CFrame.new(0, 10.3, 0) * upright
+    )
+    local orb = machinePart(
+        "AntennaOrb",
+        Enum.PartType.Ball,
+        Vector3.new(0.8, 0.8, 0.8),
+        NEON_GREEN,
+        Enum.Material.Neon,
+        CFrame.new(0, 11.1, 0)
+    )
+    local orbLight = Instance.new("PointLight")
+    orbLight.Color = NEON_GREEN
+    orbLight.Brightness = 0.8
+    orbLight.Range = 10
+    orbLight.Parent = orb
+
+    -- Side tanks + pipes feeding the chamber
+    for _, sideX in { -5.4, 5.4 } do
         machinePart(
-            "Band",
+            "Tank",
             Enum.PartType.Cylinder,
-            Vector3.new(0.5, 6.9, 6.9),
-            Color3.fromRGB(70, 62, 55),
-            Enum.Material.CorrodedMetal,
-            CFrame.new(0, bandY, 0) * CFrame.Angles(0, 0, math.pi / 2)
+            Vector3.new(4.6, 2.5, 2.5),
+            METAL_DARK,
+            Enum.Material.Metal,
+            CFrame.new(sideX, 3.1, 1) * upright
         )
-    end
-    machinePart(
-        "Spigot",
-        Enum.PartType.Cylinder,
-        Vector3.new(1.4, 0.5, 0.5),
-        Color3.fromRGB(160, 130, 70),
-        Enum.Material.Metal,
-        CFrame.new(0, 2.4, -3.4) * CFrame.Angles(0, math.pi / 2, 0)
-    )
-    machinePart(
-        "FunnelTop",
-        Enum.PartType.Cylinder,
-        Vector3.new(1.2, 2.2, 2.2),
-        Color3.fromRGB(90, 84, 100),
-        Enum.Material.Metal,
-        CFrame.new(0, 10.7, 0) * CFrame.Angles(0, 0, math.pi / 2)
-    )
-
-    -- Chimney on the boiler, with rising smoke
-    local chimney = machinePart(
-        "Chimney",
-        Enum.PartType.Cylinder,
-        Vector3.new(5, 0.9, 0.9),
-        Color3.fromRGB(60, 56, 60),
-        Enum.Material.CorrodedMetal,
-        CFrame.new(4.2, 5.6, 0.6) * CFrame.Angles(0, 0, math.pi / 2)
-    )
-    local smokeAttachment = Instance.new("Attachment")
-    smokeAttachment.Position = Vector3.new(2.6, 0, 0) -- top of the chimney (cylinder axis X)
-    smokeAttachment.Parent = chimney
-    local smoke = Instance.new("ParticleEmitter")
-    smoke.Color = ColorSequence.new(Color3.fromRGB(120, 120, 125), Color3.fromRGB(60, 60, 65))
-    smoke.Size = NumberSequence.new(0.8, 3)
-    smoke.Transparency = NumberSequence.new(0.45, 1)
-    smoke.Lifetime = NumberRange.new(2, 3.5)
-    smoke.Rate = 4
-    smoke.Speed = NumberRange.new(2, 3)
-    smoke.Acceleration = Vector3.new(0.6, 2.5, 0)
-    smoke.Parent = smokeAttachment
-
-    -- Pressure gauge on the boiler (dial + needle)
-    machinePart(
-        "GaugeDial",
-        Enum.PartType.Cylinder,
-        Vector3.new(0.2, 1.1, 1.1),
-        Color3.fromRGB(235, 230, 215),
-        Enum.Material.SmoothPlastic,
-        CFrame.new(4.2, 2.6, -0.8) * CFrame.Angles(0, math.pi / 2, 0)
-    )
-    machinePart(
-        "GaugeNeedle",
-        Enum.PartType.Block,
-        Vector3.new(0.08, 0.45, 0.06),
-        Color3.fromRGB(200, 50, 50),
-        Enum.Material.SmoothPlastic,
-        CFrame.new(4.2, 2.75, -0.93) * CFrame.Angles(0, 0, math.rad(35))
-    )
-
-    -- Firewood and scattered coals under the pot, licking flames
-    for logIndex = 1, 3 do
-        local logAngle = logIndex / 3 * math.pi
         machinePart(
-            "FireLog",
-            Enum.PartType.Cylinder,
-            Vector3.new(4.4, 0.75, 0.75),
-            Color3.fromRGB(84, 60, 40),
-            Enum.Material.Wood,
-            CFrame.new(0, 0.45, 0) * CFrame.Angles(0, logAngle, 0)
-        )
-    end
-    for coalIndex = 1, 5 do
-        local coalAngle = coalIndex / 5 * 2 * math.pi
-        machinePart(
-            "Coal",
+            "TankCap",
             Enum.PartType.Ball,
-            Vector3.new(0.7, 0.5, 0.7),
-            Color3.fromRGB(28, 26, 30),
-            Enum.Material.Slate,
-            CFrame.new(math.cos(coalAngle) * 2, 0.25, math.sin(coalAngle) * 2)
+            Vector3.new(2.5, 1.4, 2.5),
+            METAL_MID,
+            Enum.Material.Metal,
+            CFrame.new(sideX, 5.5, 1)
+        )
+        machinePart(
+            "TankWindow",
+            Enum.PartType.Cylinder,
+            Vector3.new(0.25, 2.6, 2.6),
+            NEON_GREEN,
+            Enum.Material.Neon,
+            CFrame.new(sideX, 2.2, 1) * upright,
+            0.3
+        )
+        machinePart(
+            "PipeVertical",
+            Enum.PartType.Cylinder,
+            Vector3.new(3.4, 0.8, 0.8),
+            METAL_MID,
+            Enum.Material.Metal,
+            CFrame.new(sideX, 7.2, 1) * upright
+        )
+        machinePart(
+            "PipeElbow",
+            Enum.PartType.Ball,
+            Vector3.new(0.9, 0.9, 0.9),
+            METAL_MID,
+            Enum.Material.Metal,
+            CFrame.new(sideX, 8.9, 1)
+        )
+        machinePart(
+            "PipeHorizontal",
+            Enum.PartType.Cylinder,
+            Vector3.new(math.abs(sideX) - 2.6, 0.8, 0.8),
+            METAL_MID,
+            Enum.Material.Metal,
+            CFrame.new(sideX / 2 + (if sideX > 0 then 1.3 else -1.3), 8.9, 1)
         )
     end
-    local flameAttachment = Instance.new("Attachment")
-    flameAttachment.Parent = embers
-    local flames = Instance.new("ParticleEmitter")
-    flames.Color = ColorSequence.new(Color3.fromRGB(255, 170, 60), Color3.fromRGB(255, 80, 30))
-    flames.Size = NumberSequence.new(0.9, 0.2)
-    flames.Transparency = NumberSequence.new(0.25, 1)
-    flames.Lifetime = NumberRange.new(0.4, 0.8)
-    flames.Rate = 14
-    flames.Speed = NumberRange.new(2, 3.5)
-    flames.Acceleration = Vector3.new(0, 4, 0)
-    flames.LightEmission = 0.8
-    flames.Parent = flameAttachment
 
-    -- Control console facing the walkway: metal cabinet, dark bezel, a real
-    -- rendered screen (title, gauges, status) and indicator lights
-    local panelRotation = CFrame.Angles(0, math.rad(25), 0)
+    -- Tilted CONSOLE in front: screen, green load button, lever
     machinePart(
-        "Panel",
+        "ConsoleStand",
         Enum.PartType.Block,
-        Vector3.new(2.6, 3.6, 0.8),
-        Color3.fromRGB(45, 42, 50),
+        Vector3.new(5.6, 2.2, 1.2),
+        METAL_DARK,
         Enum.Material.Metal,
-        CFrame.new(-3.4, 1.8, -2.4) * panelRotation
+        CFrame.new(0, 1.1, -4.6)
     )
     machinePart(
-        "ScreenBezel",
+        "ConsoleDesk",
         Enum.PartType.Block,
-        Vector3.new(2.2, 1.7, 0.18),
-        Color3.fromRGB(22, 22, 26),
-        Enum.Material.SmoothPlastic,
-        CFrame.new(-3.4, 2.5, -2.83) * panelRotation
+        Vector3.new(6, 0.4, 2),
+        METAL_MID,
+        Enum.Material.DiamondPlate,
+        CFrame.new(0, 2.3, -4.6) * CFrame.Angles(math.rad(-12), 0, 0)
     )
     local screen = machinePart(
         "Screen",
         Enum.PartType.Block,
-        Vector3.new(1.9, 1.4, 0.1),
-        Color3.fromRGB(10, 24, 16),
+        Vector3.new(3.4, 2.4, 0.3),
+        Color3.fromRGB(16, 24, 20),
         Enum.Material.Glass,
-        CFrame.new(-3.4, 2.5, -2.92) * panelRotation
+        CFrame.new(0, 3.6, -4.3) * CFrame.Angles(math.rad(-12), 0, 0)
     )
 
-    -- Screen contents (drawn on the front face)
     local screenGui = Instance.new("SurfaceGui")
     screenGui.Face = Enum.NormalId.Front
     screenGui.CanvasSize = Vector2.new(190, 140)
     screenGui.LightInfluence = 0
     screenGui.Brightness = 2
     local screenTitle = Instance.new("TextLabel")
-    screenTitle.Size = UDim2.new(1, 0, 0, 34)
+    screenTitle.Size = UDim2.new(1, 0, 0, 40)
+    screenTitle.Position = UDim2.fromOffset(0, 8)
     screenTitle.BackgroundTransparency = 1
     screenTitle.Font = Enum.Font.Code
     screenTitle.TextScaled = true
     screenTitle.TextColor3 = Color3.fromRGB(120, 255, 180)
-    screenTitle.Text = "⚗ FUSION v2.1"
+    screenTitle.Text = "⚗ FUSE MACHINE"
     screenTitle.Parent = screenGui
-    for barIndex, barData in
-        {
-            { 0.85, Color3.fromRGB(120, 255, 180) },
-            { 0.55, Color3.fromRGB(255, 210, 90) },
-            { 0.3, Color3.fromRGB(255, 110, 90) },
-        }
-    do
-        local track = Instance.new("Frame")
-        track.Size = UDim2.new(0.8, 0, 0, 12)
-        track.Position = UDim2.new(0.1, 0, 0, 30 + barIndex * 22)
-        track.BackgroundColor3 = Color3.fromRGB(30, 50, 40)
-        track.BorderSizePixel = 0
-        local fill = Instance.new("Frame")
-        fill.Size = UDim2.fromScale(barData[1] :: number, 1)
-        fill.BackgroundColor3 = barData[2] :: Color3
-        fill.BorderSizePixel = 0
-        fill.Parent = track
-        track.Parent = screenGui
-    end
     local screenStatus = Instance.new("TextLabel")
-    screenStatus.Size = UDim2.new(1, 0, 0, 24)
-    screenStatus.Position = UDim2.new(0, 0, 1, -26)
+    screenStatus.Size = UDim2.new(1, -12, 0, 70)
+    screenStatus.Position = UDim2.fromOffset(6, 56)
     screenStatus.BackgroundTransparency = 1
     screenStatus.Font = Enum.Font.Code
     screenStatus.TextScaled = true
-    screenStatus.TextColor3 = Color3.fromRGB(120, 255, 180)
-    screenStatus.Text = "> READY_"
+    screenStatus.TextWrapped = true
+    screenStatus.TextColor3 = Color3.fromRGB(90, 220, 150)
+    screenStatus.Text = "1. Choisis tes touches\n2. Bouton vert\n3. Tire le levier"
     screenStatus.Parent = screenGui
     screenGui.Parent = screen
 
-    -- Indicator lights under the screen
-    for lightIndex, lightColor in
-        { Color3.fromRGB(90, 255, 120), Color3.fromRGB(255, 200, 80), Color3.fromRGB(255, 80, 80) }
-    do
-        machinePart(
-            "IndicatorLight",
-            Enum.PartType.Ball,
-            Vector3.new(0.25, 0.25, 0.25),
-            lightColor,
-            Enum.Material.Neon,
-            CFrame.new(-3.9 + lightIndex * 0.35, 1.35, -2.85) * panelRotation
-        )
-    end
-
-    -- Purple wisps rising from the brew
-    local brewAttachment = Instance.new("Attachment")
-    brewAttachment.Parent = brew
-    local wisps = Instance.new("ParticleEmitter")
-    wisps.Color = ColorSequence.new(Color3.fromRGB(200, 130, 255))
-    wisps.Size = NumberSequence.new(0.6, 1.6)
-    wisps.Transparency = NumberSequence.new(0.4, 1)
-    wisps.Lifetime = NumberRange.new(1.2, 2)
-    wisps.Rate = 6
-    wisps.Speed = NumberRange.new(1.5, 2.5)
-    wisps.Acceleration = Vector3.new(0, 1.5, 0)
-    wisps.LightEmission = 0.6
-    wisps.Parent = brewAttachment
-
-    -- The pull lever: a real mechanism on its own console — pedestal column,
-    -- slotted top housing, pivot axle, cocked-back steel shaft, red ball grip
+    -- GREEN BUTTON on the desk (right side)
     machinePart(
-        "LeverColumn",
-        Enum.PartType.Block,
-        Vector3.new(1, 2.6, 1),
-        Color3.fromRGB(50, 46, 54),
-        Enum.Material.DiamondPlate,
-        CFrame.new(-5.4, 1.3, -1.6)
-    )
-    machinePart(
-        "LeverHousing",
-        Enum.PartType.Block,
-        Vector3.new(1.3, 0.45, 2.4),
-        Color3.fromRGB(70, 66, 76),
-        Enum.Material.Metal,
-        CFrame.new(-5.4, 2.8, -1.6)
-    )
-    machinePart(
-        "LeverSlot",
-        Enum.PartType.Block,
-        Vector3.new(0.35, 0.1, 1.9),
-        Color3.fromRGB(15, 15, 18),
-        Enum.Material.SmoothPlastic,
-        CFrame.new(-5.4, 3.05, -1.6)
-    )
-    machinePart(
-        "LeverPivot",
+        "LoadButtonBase",
         Enum.PartType.Cylinder,
-        Vector3.new(1.5, 0.35, 0.35),
-        Color3.fromRGB(160, 150, 130),
+        Vector3.new(0.3, 1.3, 1.3),
+        METAL_DARK,
         Enum.Material.Metal,
-        CFrame.new(-5.4, 2.85, -1.6)
-    )
-    local fuseLever = Instance.new("Part")
-    fuseLever.Name = "Lever"
-    fuseLever.Size = Vector3.new(0.22, 2.4, 0.22)
-    fuseLever.Color = Color3.fromRGB(185, 185, 195)
-    fuseLever.Material = Enum.Material.Metal
-    fuseLever.Anchored = true
-    fuseLever.CanCollide = false
-    -- Cocked back toward the player, pivoting from the housing
-    fuseLever.CFrame = machineBase * CFrame.new(-5.4, 3.9, -2.15) * CFrame.Angles(-0.45, 0, 0)
-    fuseLever.Parent = fuseMachine
-    local leverKnob = Instance.new("Part")
-    leverKnob.Name = "Knob"
-    leverKnob.Shape = Enum.PartType.Ball
-    leverKnob.Size = Vector3.new(0.75, 0.75, 0.75)
-    leverKnob.Color = Color3.fromRGB(230, 50, 50)
-    leverKnob.Material = Enum.Material.Neon
-    leverKnob.Anchored = true
-    leverKnob.CanCollide = false
-    leverKnob.CFrame = machineBase * CFrame.new(-5.4, 4.95, -2.68)
-    leverKnob.Parent = fuseLever
-
-    makeSign(fuseMachine, "⚗️ FUSE", Color3.fromRGB(200, 140, 255))
-
-    -- LOAD button: green mushroom button on its own pedestal — pressing it
-    -- drops the chosen recipe's keys into the glass dome (client preview)
-    machinePart(
-        "LoadPedestal",
-        Enum.PartType.Block,
-        Vector3.new(0.8, 1.6, 0.8),
-        Color3.fromRGB(50, 46, 54),
-        Enum.Material.DiamondPlate,
-        CFrame.new(-1.4, 0.8, -3)
+        CFrame.new(2.1, 2.6, -4.5) * upright
     )
     local loadButton = machinePart(
         "LoadButton",
         Enum.PartType.Ball,
-        Vector3.new(0.9, 0.5, 0.9),
-        Color3.fromRGB(70, 220, 110),
+        Vector3.new(1, 0.55, 1),
+        NEON_GREEN,
         Enum.Material.Neon,
-        CFrame.new(-1.4, 1.75, -3)
+        CFrame.new(2.1, 2.85, -4.5)
     )
+
+    -- LEVER on the desk (left side)
+    machinePart(
+        "LeverBase",
+        Enum.PartType.Block,
+        Vector3.new(1.1, 0.5, 1.1),
+        METAL_DARK,
+        Enum.Material.Metal,
+        CFrame.new(-2.1, 2.6, -4.5)
+    )
+    machinePart(
+        "LeverStick",
+        Enum.PartType.Cylinder,
+        Vector3.new(1.7, 0.22, 0.22),
+        Color3.fromRGB(180, 180, 188),
+        Enum.Material.Metal,
+        CFrame.new(-2.1, 3.3, -4.7) * upright * CFrame.Angles(0, 0, math.rad(20))
+    )
+    local fuseLever = machinePart(
+        "LeverKnob",
+        Enum.PartType.Ball,
+        Vector3.new(0.66, 0.66, 0.66),
+        Color3.fromRGB(220, 70, 70),
+        Enum.Material.Neon,
+        CFrame.new(-2.1, 4.1, -4.95)
+    )
+
+    -- The three interaction prompts CauldronUI listens for
     local loadPrompt = Instance.new("ProximityPrompt")
     loadPrompt.ActionText = "Mettre les touches"
     loadPrompt.ObjectText = "CauldronLoad" -- CauldronUI listens for this tag
@@ -793,7 +693,6 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     loadPrompt.RequiresLineOfSight = false
     loadPrompt.Parent = loadButton
 
-    -- SCREEN: browse & pick a recipe (opens the fusion menu client-side)
     local screenPrompt = Instance.new("ProximityPrompt")
     screenPrompt.ActionText = "Voir les recettes"
     screenPrompt.ObjectText = "Cauldron" -- CauldronUI listens for this tag
@@ -801,8 +700,6 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     screenPrompt.RequiresLineOfSight = false
     screenPrompt.Parent = screen
 
-    -- LEVER: pull to RUN the selected recipe (CauldronUI listens for this tag
-    -- and fires FuseRecipe with the chosen inputs; server re-validates all)
     local runPrompt = Instance.new("ProximityPrompt")
     runPrompt.ActionText = "Lancer la fusion"
     runPrompt.ObjectText = "CauldronLever"
