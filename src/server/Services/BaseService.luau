@@ -35,7 +35,7 @@ local CLAIM_TOUCH_DEBOUNCE = 0.5
 
 export type BaseState = {
     model: Model,
-    floor: Part,
+    floor: BasePart,
     barrierLever: Part,
     claimSensor: Part,
     claimOutline: { Part },
@@ -140,6 +140,36 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     floor.Anchored = true
     floor.CFrame = cframe
     floor.Parent = model
+
+    -- HATCH: a real square hole cut through the floor at the back right,
+    -- dropping into the underground glass corridor below. Runtime CSG; if it
+    -- fails the floor stays solid and the corridor is unreachable decoration.
+    local floorPart: BasePart = floor
+    do
+        local cutter = Instance.new("Part")
+        cutter.Size = Vector3.new(4.2, FLOOR_SIZE.Y + 2, 4.2)
+        cutter.CFrame = cframe * CFrame.new(-18, 0, 26)
+        cutter.Anchored = true
+        cutter.Parent = Workspace
+        floor.Parent = Workspace
+        local ok, result = pcall(function()
+            return floor:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
+        end)
+        cutter:Destroy()
+        if ok and result ~= nil then
+            floor:Destroy()
+            result.Name = "Floor"
+            result.UsePartColor = true
+            result.Color = Color3.fromRGB(120, 100, 80)
+            result.Material = Enum.Material.WoodPlanks
+            result.Anchored = true
+            result.Parent = model
+            floorPart = result
+        else
+            warn("[BaseService] hatch CSG unavailable, floor stays solid")
+            floor.Parent = model
+        end
+    end
 
     -- Solid enclosure walls (always CanCollide, for everyone): back, sides,
     -- and two front segments leaving a single central gate opening.
@@ -291,6 +321,109 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         light.Range = 26
         light.Parent = lightAnchor
         lightAnchor.Parent = structure
+    end
+
+    -- UNDERGROUND GLASS CORRIDOR (under the back-right hatch): a truss
+    -- ladder drops through the shaft into a long glazed gallery, wrapped in
+    -- a rocky shell studded with glowing crystals. Pure ambience.
+    do
+        local function underPart(
+            name: string,
+            size: Vector3,
+            offset: CFrame,
+            color: Color3,
+            material: Enum.Material,
+            transparency: number?
+        ): Part
+            local part = Instance.new("Part")
+            part.Name = name
+            part.Size = size
+            part.Color = color
+            part.Material = material
+            part.Transparency = transparency or 0
+            part.Anchored = true
+            part.CFrame = cframe * offset
+            part.Parent = structure
+            return part
+        end
+        local WOOD = Color3.fromRGB(110, 92, 72)
+        local GLASS = Color3.fromRGB(178, 222, 240)
+        local STONE = Color3.fromRGB(66, 60, 56)
+
+        -- Shaft walls: from under the hatch down to the corridor ceiling
+        underPart("ShaftWall", Vector3.new(0.6, 3.2, 4.8), CFrame.new(-20.3, -2.1, 26), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(0.6, 3.2, 4.8), CFrame.new(-15.7, -2.1, 26), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(4.8, 3.2, 0.6), CFrame.new(-18, -2.1, 23.7), WOOD, Enum.Material.WoodPlanks)
+        underPart("ShaftWall", Vector3.new(4.8, 3.2, 0.6), CFrame.new(-18, -2.1, 28.3), WOOD, Enum.Material.WoodPlanks)
+
+        -- Truss ladder: natively climbable, corridor floor up through the hatch
+        local ladder = Instance.new("TrussPart")
+        ladder.Name = "CorridorLadder"
+        ladder.Size = Vector3.new(2, 12, 2)
+        ladder.Color = Color3.fromRGB(140, 120, 92)
+        ladder.Material = Enum.Material.Wood
+        ladder.Anchored = true
+        ladder.CFrame = cframe * CFrame.new(-18, -4.4, 27.2)
+        ladder.Parent = structure
+
+        -- The glazed gallery itself (interior 7 wide x 7 tall, ~38 long)
+        underPart("CorridorFloor", Vector3.new(8, 0.6, 38.5), CFrame.new(-18, -10.8, 9), WOOD, Enum.Material.WoodPlanks)
+        underPart(
+            "CorridorGlass",
+            Vector3.new(0.4, 7, 38.5),
+            CFrame.new(-21.7, -7, 9),
+            GLASS,
+            Enum.Material.Glass,
+            0.35
+        )
+        underPart(
+            "CorridorGlass",
+            Vector3.new(0.4, 7, 38.5),
+            CFrame.new(-14.3, -7, 9),
+            GLASS,
+            Enum.Material.Glass,
+            0.35
+        )
+        underPart(
+            "CorridorGlass",
+            Vector3.new(8, 0.4, 34.2),
+            CFrame.new(-18, -3.3, 6.9),
+            GLASS,
+            Enum.Material.Glass,
+            0.35
+        )
+        underPart("CorridorGlass", Vector3.new(8, 7, 0.4), CFrame.new(-18, -7, -10.2), GLASS, Enum.Material.Glass, 0.35)
+        underPart("CorridorWall", Vector3.new(8, 7, 0.6), CFrame.new(-18, -7, 28.5), STONE, Enum.Material.Slate)
+
+        -- Rocky shell around the glass, with a crystal-lit air gap
+        underPart("CorridorShell", Vector3.new(12, 0.6, 42), CFrame.new(-18, -11.4, 9), STONE, Enum.Material.Slate)
+        underPart("CorridorShell", Vector3.new(0.8, 9.6, 42), CFrame.new(-23.6, -6.9, 9), STONE, Enum.Material.Slate)
+        underPart("CorridorShell", Vector3.new(0.8, 9.6, 42), CFrame.new(-12.4, -6.9, 9), STONE, Enum.Material.Slate)
+        underPart("CorridorShell", Vector3.new(12, 0.6, 34.2), CFrame.new(-18, -2.4, 6.9), STONE, Enum.Material.Slate)
+        underPart("CorridorShell", Vector3.new(12, 9.6, 0.8), CFrame.new(-18, -6.9, -11.2), STONE, Enum.Material.Slate)
+
+        -- Glowing crystals in the gap between glass and rock
+        local crystalColors =
+            { Color3.fromRGB(120, 220, 255), Color3.fromRGB(190, 140, 255), Color3.fromRGB(120, 255, 190) }
+        for crystalIndex = 1, 6 do
+            local sideX = if crystalIndex % 2 == 0 then -22.7 else -13.3
+            local crystal = underPart(
+                "CorridorCrystal",
+                Vector3.new(0.7, 1.6 + (crystalIndex % 3) * 0.4, 0.7),
+                CFrame.new(sideX, -9.6, -6 + crystalIndex * 5)
+                    * CFrame.Angles(0, 0, math.rad(if sideX < -18 then -18 else 18)),
+                crystalColors[(crystalIndex - 1) % #crystalColors + 1],
+                Enum.Material.Neon
+            )
+            crystal.Shape = Enum.PartType.Ball
+            if crystalIndex % 2 == 1 then
+                local crystalLight = Instance.new("PointLight")
+                crystalLight.Color = crystal.Color
+                crystalLight.Brightness = 0.8
+                crystalLight.Range = 12
+                crystalLight.Parent = crystal
+            end
+        end
     end
 
     -- Square pads marking every key slot on the floor (visible even when the
@@ -772,7 +905,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
 
     local state: BaseState = {
         model = model,
-        floor = floor,
+        floor = floorPart,
         barrierLever = barrierLever,
         claimSensor = claimSensor,
         claimOutline = claimOutline,
