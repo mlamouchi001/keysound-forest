@@ -10,15 +10,10 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
-local MonetizationService = require(script.Parent.MonetizationService)
 
 local ATTRIBUTE_NAME = "EquippedKeyId"
-local MEME_ATTRIBUTE = "MemeTrack" -- Troll walking sound ("troll_steps" pass)
 local APPLY_TICK_SECONDS = 0.5
 local MAX_INSTANCE_ID_LENGTH = 64
-
--- Session choice of meme walking sound (not persisted)
-local memeChoice: { [number]: string } = {}
 
 local SoundFloorService = {}
 
@@ -73,45 +68,11 @@ local function applyEquippedAttributes()
         if character:GetAttribute(ATTRIBUTE_NAME) ~= keyId then
             character:SetAttribute(ATTRIBUTE_NAME, keyId)
         end
-
-        -- Troll walking sound overrides the key sound while chosen
-        local memeTrack = memeChoice[player.UserId]
-        if character:GetAttribute(MEME_ATTRIBUTE) ~= memeTrack then
-            character:SetAttribute(MEME_ATTRIBUTE, memeTrack)
-        end
     end
-end
-
--- EquipMemeSound(trackId: string | nil). nil reverts to the key sound.
--- Validates: type, track exists, caller owns the "troll_steps" game pass.
-local function onEquipMemeSound(player: Player, trackId: unknown)
-    if trackId == nil then
-        memeChoice[player.UserId] = nil
-        Remotes.Notify:FireClient(player, { kind = "Info", message = "Pas Troll désactivés." })
-        return
-    end
-    if typeof(trackId) ~= "string" then
-        return
-    end
-    local track = Config.MemeTrackById[trackId]
-    if track == nil then
-        return
-    end
-    if not MonetizationService.OwnsPass(player, "troll_steps") then
-        Remotes.Notify:FireClient(player, { kind = "Error", message = "Pass « Pas Troll » requis 💎" })
-        return
-    end
-    memeChoice[player.UserId] = trackId
-    Remotes.Notify:FireClient(player, { kind = "Success", message = `Tes pas jouent maintenant : {track.name} 📱` })
 end
 
 function SoundFloorService.Init()
     Remotes.EquipKey.OnServerEvent:Connect(onEquipKey)
-    Remotes.EquipMemeSound.OnServerEvent:Connect(onEquipMemeSound)
-
-    Players.PlayerRemoving:Connect(function(player)
-        memeChoice[player.UserId] = nil
-    end)
 end
 
 function SoundFloorService.Start()

@@ -40,18 +40,12 @@ lofi minimal.
 Les toasts jouent les sons intégrés définis dans `Config.UI_SOUNDS`
 (Success/Error/Theft/Info). Remplaçables par des uploads au même endroit.
 
-## Game Passes Robux (Freeze Slap & Pas Troll) — ⚠️ à créer
+## Game Pass Robux (Freeze Slap) — ⚠️ à créer
 
 1. Creator Dashboard → ton expérience → **Monetization → Passes** → créer
-   "Freeze Slap" et "Pas Troll" (prix Robux au choix).
-2. Coller les ids dans `Config.GAMEPASSES` (`gamePassId`) et passer
-   `FreeForTesting = false` sur chaque entrée (sinon tout le monde les a gratuitement !).
-3. **Sons de pas Troll** : `Config.MEMESOUNDS.Tracks` a 6 emplacements (Bruh,
-   Vine Boom, Anime Wow, Sheesh, Oh No No No, Sus) avec des sons intégrés de
-   substitution. ⚠️ Les vrais sons mèmes/TikTok sont protégés par le droit d'auteur —
-   utiliser des équivalents **licenciés du Creator Store** (beaucoup de sons
-   mèmes y sont disponibles légalement) ou tes propres enregistrements, puis
-   coller les ids dans `assetId`.
+   "Freeze Slap" (prix Robux au choix).
+2. Coller l'id dans `Config.GAMEPASSES` (`gamePassId`) et passer
+   `FreeForTesting = false` (sinon tout le monde l'a gratuitement !).
 
 ## Developer Products à créer — ⚠️ SEUL vrai bloquant restant (Creator Dashboard → Monetization)
 

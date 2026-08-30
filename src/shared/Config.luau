@@ -501,13 +501,6 @@ Config.GAMEPASSES = {
         gamePassId = 0,
         FreeForTesting = true,
     },
-    {
-        id = "troll_steps",
-        name = "Pas Troll",
-        description = "Tes pas jouent des sons trolls que tout le monde entend 🧌",
-        gamePassId = 0,
-        FreeForTesting = true,
-    },
 } :: { { id: string, name: string, description: string, gamePassId: number, FreeForTesting: boolean } }
 
 Config.GamePassById =
@@ -521,54 +514,6 @@ Config.FREEZE_SLAP = {
     Cooldown = 8,
     Duration = 4, -- seconds the victim stays frozen
 }
-
--- Troll-style WALKING sounds ("Pas Troll" game pass): the owner equips one
--- and their footsteps on the keyboard play it instead of their key's sound —
--- heard by everyone. assetId = 0 → the built-in fallback plays instead;
--- upload licensed meme sounds and paste their ids (TODO.md — careful with
--- copyright: use Creator Store licensed audio or your own).
-Config.MEMESOUNDS = {
-    Tracks = {
-        { trackId = "bruh", name = "Bruh", assetId = "rbxassetid://0", fallbackId = SND.Uuhhh, fallbackPitch = 1 },
-        {
-            trackId = "vine_boom",
-            name = "Vine Boom",
-            assetId = "rbxassetid://0",
-            fallbackId = SND.Bass,
-            fallbackPitch = 0.45,
-        },
-        {
-            trackId = "anime_wow",
-            name = "Anime Wow",
-            assetId = "rbxassetid://0",
-            fallbackId = SND.Ping,
-            fallbackPitch = 1.5,
-        },
-        {
-            trackId = "sheesh",
-            name = "Sheesh",
-            assetId = "rbxassetid://0",
-            fallbackId = SND.Slash,
-            fallbackPitch = 1.4,
-        },
-        {
-            trackId = "oh_no",
-            name = "Oh No No No",
-            assetId = "rbxassetid://0",
-            fallbackId = SND.Water,
-            fallbackPitch = 1.8,
-        },
-        { trackId = "sus", name = "Sus", assetId = "rbxassetid://0", fallbackId = SND.Shing, fallbackPitch = 0.7 },
-    },
-} :: {
-    Tracks: { { trackId: string, name: string, assetId: string, fallbackId: string, fallbackPitch: number } },
-}
-
-Config.MemeTrackById =
-    {} :: { [string]: { trackId: string, name: string, assetId: string, fallbackId: string, fallbackPitch: number } }
-for _, track in Config.MEMESOUNDS.Tracks do
-    Config.MemeTrackById[track.trackId] = track
-end
 
 --------------------------------------------------------------------------------
 -- ASMR ambience playlist (looping background tracks, client-side)

@@ -16,7 +16,6 @@ local MODULE_ORDER = {
     "ShopUI",
     "RebirthUI",
     "RobuxShopUI",
-    "MemeSoundsUI",
     "CauldronUI",
     "Notifications",
 }
