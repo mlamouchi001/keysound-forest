@@ -466,12 +466,14 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     )
 
     -- BIG glass fusion chamber (the loaded keys wait inside it)
+    -- NOT Glass material: the engine culls SurfaceGuis (the keys' letters)
+    -- behind Glass — transparent SmoothPlastic renders them fine
     local domePart = machinePart(
         "Dome",
         Enum.PartType.Cylinder,
         Vector3.new(5.2, 6, 6),
         Color3.fromRGB(168, 235, 225),
-        Enum.Material.Glass,
+        Enum.Material.SmoothPlastic,
         CFrame.new(0, 5.7, 0) * upright,
         0.55
     )
@@ -1201,18 +1203,23 @@ local function createJarKey(base: BaseState, keyInstance: Types.KeyInstance, fro
     mini.Parent = base.cauldron
     base.machineParts[keyInstance.instanceId] = mini
 
-    -- Lift off the hands, then dive to a ring spot inside the jar
+    -- Lift off the hands, then dive to a ring spot inside the jar. The key
+    -- lands STANDING, its top (and letter) facing outward so it reads from
+    -- outside the jar — a display case, not a pile.
     local slot = #base.machineQueue
     local ringAngle = slot / Config.FUSION.MaxKeys * 2 * math.pi
-    local target = base.dome.Position
-        + Vector3.new(math.cos(ringAngle) * 1.5, (slot % 2) * 0.5 - 0.25, math.sin(ringAngle) * 1.5)
+    local outward = Vector3.new(math.cos(ringAngle), 0, math.sin(ringAngle))
+    local target = base.dome.Position + outward * 1.5 + Vector3.new(0, (slot % 2) * 0.5 - 0.25, 0)
     TweenService:Create(mini, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
         CFrame = CFrame.new(fromPosition + Vector3.new(0, 2.5, 0)),
     }):Play()
     task.delay(0.3, function()
         if mini.Parent ~= nil then
+            -- Local +Y (the lettered cap) ends up facing outward, leaning
+            -- back 15° so the letter reads from outside the jar
+            local restCFrame = CFrame.new(target, target + outward) * CFrame.Angles(math.rad(-75), 0, 0)
             TweenService:Create(mini, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
-                CFrame = CFrame.new(target) * CFrame.Angles(0, ringAngle, math.rad(10)),
+                CFrame = restCFrame,
             }):Play()
         end
     end)
