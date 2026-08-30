@@ -284,27 +284,109 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         return tool
     end
     if itemId == "freeze_slap" then
-        -- Icy slap paddle: frosted handle, glowing ice head with crystals
+        -- Glacier mace: frosted grip with pommel and guard, a translucent
+        -- glass slab head around a glowing core, crowned with tilted ice
+        -- crystals, plus a cold glow and drifting frost mist
         local tool, handle =
-            makeTool("Freeze Slap", Vector3.new(0.35, 1.2, 0.35), Color3.fromRGB(180, 220, 255), Enum.Material.Ice)
+            makeTool("Freeze Slap", Vector3.new(0.35, 1.5, 0.35), Color3.fromRGB(96, 128, 158), Enum.Material.Ice)
         attachPart(
+            handle,
+            "Pommel",
+            Enum.PartType.Ball,
+            Vector3.new(0.55, 0.55, 0.55),
+            Color3.fromRGB(165, 212, 250),
+            Enum.Material.Ice,
+            CFrame.new(0, -0.85, 0)
+        )
+        attachPart(
+            handle,
+            "Guard",
+            Enum.PartType.Block,
+            Vector3.new(0.95, 0.18, 0.6),
+            Color3.fromRGB(205, 235, 255),
+            Enum.Material.Ice,
+            CFrame.new(0, 0.78, 0)
+        )
+        local head = attachPart(
             handle,
             "Head",
             Enum.PartType.Block,
-            Vector3.new(1.6, 1.8, 0.5),
-            Color3.fromRGB(140, 200, 255),
-            Enum.Material.Ice,
-            CFrame.new(0, 1.7, 0)
+            Vector3.new(1.7, 2, 0.55),
+            Color3.fromRGB(150, 215, 255),
+            Enum.Material.Glass,
+            CFrame.new(0, 1.95, 0)
+        )
+        head.Transparency = 0.25
+        attachPart(
+            handle,
+            "Core",
+            Enum.PartType.Block,
+            Vector3.new(0.9, 1.3, 0.22),
+            Color3.fromRGB(175, 240, 255),
+            Enum.Material.Neon,
+            CFrame.new(0, 1.95, 0)
+        )
+        -- Crystal crown: one tall spike flanked by smaller tilted shards
+        attachPart(
+            handle,
+            "CrystalTop",
+            Enum.PartType.Ball,
+            Vector3.new(0.45, 1.35, 0.45),
+            Color3.fromRGB(200, 244, 255),
+            Enum.Material.Neon,
+            CFrame.new(0, 3.2, 0)
         )
         attachPart(
             handle,
-            "Crystal",
+            "CrystalLeft",
             Enum.PartType.Ball,
-            Vector3.new(0.5, 0.9, 0.5),
-            Color3.fromRGB(200, 240, 255),
-            Enum.Material.Neon,
-            CFrame.new(0, 2.4, 0)
+            Vector3.new(0.3, 0.95, 0.3),
+            Color3.fromRGB(185, 232, 255),
+            Enum.Material.Ice,
+            CFrame.new(-0.72, 2.95, 0) * CFrame.Angles(0, 0, math.rad(22))
         )
+        attachPart(
+            handle,
+            "CrystalRight",
+            Enum.PartType.Ball,
+            Vector3.new(0.32, 0.85, 0.32),
+            Color3.fromRGB(185, 232, 255),
+            Enum.Material.Ice,
+            CFrame.new(0.72, 2.9, 0) * CFrame.Angles(0, 0, math.rad(-18))
+        )
+        attachPart(
+            handle,
+            "CrystalFront",
+            Enum.PartType.Ball,
+            Vector3.new(0.24, 0.55, 0.24),
+            Color3.fromRGB(210, 248, 255),
+            Enum.Material.Neon,
+            CFrame.new(0, 2.75, 0.32) * CFrame.Angles(math.rad(24), 0, 0)
+        )
+
+        -- Cold aura: cyan glow + drifting frost mist off the head
+        local glow = Instance.new("PointLight")
+        glow.Color = Color3.fromRGB(150, 220, 255)
+        glow.Brightness = 1.4
+        glow.Range = 9
+        glow.Parent = head
+        local mist = Instance.new("ParticleEmitter")
+        mist.Color = ColorSequence.new(Color3.fromRGB(190, 230, 255))
+        mist.LightEmission = 0.6
+        mist.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(1, 0.7),
+        })
+        mist.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.4),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        mist.Rate = 7
+        mist.Lifetime = NumberRange.new(0.8, 1.4)
+        mist.Speed = NumberRange.new(0.5, 1.2)
+        mist.Acceleration = Vector3.new(0, 1.2, 0)
+        mist.Parent = head
+
         tool.ToolTip = "Clique pour geler le joueur le plus proche ❄️"
         tool.Activated:Connect(function()
             tryFreezeSlap(player)
