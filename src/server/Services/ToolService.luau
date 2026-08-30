@@ -255,7 +255,8 @@ end
 -- Real cartoon HAND mesh for the Freeze Slap (public MeshPart asset,
 -- shape verified from its thumbnail: a flat open five-finger slap hand).
 -- Fetched once at runtime and cloned per player; nil if the fetch fails.
-local HAND_MESH_ID = "rbxassetid://430045991"
+-- (the marketplace ASSET is 430045991; CreateMeshPartAsync needs its raw mesh)
+local HAND_MESH_ID = "rbxassetid://430045961"
 local gloveTemplate: BasePart? = nil
 local gloveTemplateTried = false
 local function getGloveTemplate(): BasePart?
@@ -402,34 +403,25 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         handle.Anchored = false
         handle.Parent = tool
 
-        -- SLEEVE at the wrist: a fabric cuff swallowing the hand's base,
-        -- flaring outward, finished with a glowing frost trim ring
+        -- Thin STICK HANDLE poking out of the heel of the hand (reference:
+        -- the SaB slap paddle), in deep navy blue with a rounded end
         attachPart(
             handle,
-            "Sleeve",
+            "Stick",
             Enum.PartType.Cylinder,
-            Vector3.new(1.2, 1.3, 1.3),
-            Color3.fromRGB(38, 84, 176),
-            Enum.Material.Fabric,
-            CFrame.new(0, -1.95, 0) * CFrame.Angles(0, 0, math.rad(90))
+            Vector3.new(1.7, 0.32, 0.32),
+            Color3.fromRGB(24, 36, 74),
+            Enum.Material.SmoothPlastic,
+            CFrame.new(0, -2.35, 0) * CFrame.Angles(0, 0, math.rad(90))
         )
         attachPart(
             handle,
-            "SleeveFlare",
-            Enum.PartType.Cylinder,
-            Vector3.new(0.5, 1.55, 1.55),
-            Color3.fromRGB(32, 72, 156),
-            Enum.Material.Fabric,
-            CFrame.new(0, -2.5, 0) * CFrame.Angles(0, 0, math.rad(90))
-        )
-        attachPart(
-            handle,
-            "SleeveTrim",
-            Enum.PartType.Cylinder,
-            Vector3.new(0.22, 1.65, 1.65),
-            Color3.fromRGB(170, 230, 255),
-            Enum.Material.Neon,
-            CFrame.new(0, -2.82, 0) * CFrame.Angles(0, 0, math.rad(90))
+            "StickEnd",
+            Enum.PartType.Ball,
+            Vector3.new(0.4, 0.4, 0.4),
+            Color3.fromRGB(24, 36, 74),
+            Enum.Material.SmoothPlastic,
+            CFrame.new(0, -3.2, 0)
         )
 
         -- Cold aura: cyan glow + drifting frost mist + tiny twinkles
