@@ -213,6 +213,51 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         end
     end
 
+    -- ROOF: two wooden slabs with a central GLASS SKYLIGHT strip (daylight
+    -- keeps pouring in, matching the window ribbon). The gate arch pokes
+    -- above it at the front. Walkable from outside.
+    local roofY = floorTop + WALL_HEIGHT + 0.4
+    local roofDepth = FLOOR_SIZE.Z + 2 * WALL_THICKNESS
+    local roofSpecs = {
+        { size = Vector3.new(21, 0.8, roofDepth), offset = Vector3.new(-15.5, roofY, 0), glass = false },
+        { size = Vector3.new(21, 0.8, roofDepth), offset = Vector3.new(15.5, roofY, 0), glass = false },
+        { size = Vector3.new(10, 0.8, roofDepth), offset = Vector3.new(0, roofY, 0), glass = true },
+    }
+    for roofIndex, spec in roofSpecs do
+        local piece = Instance.new("Part")
+        piece.Name = `Roof_{roofIndex}`
+        piece.Size = spec.size
+        piece.Anchored = true
+        piece.CFrame = cframe * CFrame.new(spec.offset)
+        if spec.glass then
+            piece.Color = Color3.fromRGB(170, 215, 245)
+            piece.Material = Enum.Material.Glass
+            piece.Transparency = 0.45
+            piece.CastShadow = false -- sunlight passes through the skylight
+        else
+            piece.Color = Color3.fromRGB(84, 72, 56)
+            piece.Material = Enum.Material.WoodPlanks
+        end
+        piece.Parent = structure
+    end
+    -- Two warm ceiling lights so the covered interior never goes gloomy
+    for _, lightZ in { -16, 16 } do
+        local lightAnchor = Instance.new("Part")
+        lightAnchor.Name = "CeilingLight"
+        lightAnchor.Size = Vector3.new(1.4, 0.3, 1.4)
+        lightAnchor.Color = Color3.fromRGB(255, 236, 190)
+        lightAnchor.Material = Enum.Material.Neon
+        lightAnchor.Anchored = true
+        lightAnchor.CanCollide = false
+        lightAnchor.CFrame = cframe * CFrame.new(0, floorTop + WALL_HEIGHT - 0.2, lightZ)
+        local light = Instance.new("PointLight")
+        light.Color = Color3.fromRGB(255, 236, 200)
+        light.Brightness = 0.9
+        light.Range = 26
+        light.Parent = lightAnchor
+        lightAnchor.Parent = structure
+    end
+
     -- Square pads marking every key slot on the floor (visible even when the
     -- slot is empty): dark frame with a lighter wooden inlay
     for slotIndex = 1, Config.BASES.SlotCount do
