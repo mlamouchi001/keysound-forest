@@ -366,24 +366,27 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             return part
         end
 
-        stage(Enum.PartType.Ball, Vector3.new(1.95, 2.15, 0.8), CFrame.new(0, 1.5, 0)) -- palm pad
-        local fingerHeights = { 0.85, 1.15, 1.05, 0.75 }
+        -- FLAT cartoon hand (Steal-a-Brainrot slap style): every piece is a
+        -- thin 0.45-stud slab; fingertips and the palm heel are cylinders laid
+        -- along the depth axis so the silhouette reads perfectly rounded.
+        local DEPTH = 0.45
+        local flat = CFrame.Angles(0, math.rad(90), 0) -- cylinder axis -> depth
+        stage(Enum.PartType.Block, Vector3.new(2, 1.7, DEPTH), CFrame.new(0, 1.65, 0)) -- palm
+        stage(Enum.PartType.Cylinder, Vector3.new(DEPTH, 2, 2), CFrame.new(0, 0.95, 0) * flat) -- rounded heel
+        stage(Enum.PartType.Block, Vector3.new(0.9, 0.9, DEPTH), CFrame.new(0, 0.35, 0)) -- wrist
+        local fingerHeights = { 1, 1.3, 1.2, 0.9 }
         for fingerIndex, fingerHeight in fingerHeights do
-            local x = -0.68 + (fingerIndex - 1) * 0.455
-            stage(
-                Enum.PartType.Cylinder,
-                Vector3.new(fingerHeight, 0.42, 0.42),
-                CFrame.new(x, 2.3 + fingerHeight / 2, 0) * CFrame.Angles(0, 0, math.rad(90))
-            )
-            stage(Enum.PartType.Ball, Vector3.new(0.42, 0.42, 0.42), CFrame.new(x, 2.3 + fingerHeight, 0))
+            local x = -0.75 + (fingerIndex - 1) * 0.49
+            stage(Enum.PartType.Block, Vector3.new(0.44, fingerHeight, DEPTH), CFrame.new(x, 2.5 + fingerHeight / 2, 0))
+            stage(Enum.PartType.Cylinder, Vector3.new(DEPTH, 0.44, 0.44), CFrame.new(x, 2.5 + fingerHeight, 0) * flat)
         end
+        -- Thumb splayed off the side, rounded tip
         stage(
-            Enum.PartType.Cylinder,
-            Vector3.new(0.95, 0.44, 0.44),
-            CFrame.new(1.05, 1.8, 0) * CFrame.Angles(0, 0, math.rad(60))
+            Enum.PartType.Block,
+            Vector3.new(0.44, 1, DEPTH),
+            CFrame.new(1.2, 1.95, 0) * CFrame.Angles(0, 0, math.rad(-35))
         )
-        stage(Enum.PartType.Ball, Vector3.new(0.44, 0.44, 0.44), CFrame.new(1.29, 2.21, 0))
-        stage(Enum.PartType.Ball, Vector3.new(0.75, 0.95, 0.75), CFrame.new(0, 0.45, 0)) -- wrist
+        stage(Enum.PartType.Cylinder, Vector3.new(DEPTH, 0.44, 0.44), CFrame.new(1.49, 2.36, 0) * flat)
 
         local seed = table.remove(staging, 1) :: BasePart
         local ok, union = pcall(function()
@@ -411,7 +414,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
             union.Massless = true
             union.Parent = tool
             handle = union
-            cuffOffsetY = -1.35 -- wrist, relative to the union's center
+            cuffOffsetY = -1.65 -- wrist, relative to the union's center
         else
             warn("[ToolService] glove CSG unavailable, using the simple pad glove")
             local fallbackTool, fallbackHandle =
@@ -420,7 +423,7 @@ local function buildToolFor(player: Player, itemId: string): Tool?
                 fallbackHandle,
                 "Palm",
                 Enum.PartType.Ball,
-                Vector3.new(1.95, 2.15, 0.8),
+                Vector3.new(2, 2.6, 0.45),
                 BLUE,
                 Enum.Material.SmoothPlastic,
                 CFrame.new(0, 1.5, 0)
