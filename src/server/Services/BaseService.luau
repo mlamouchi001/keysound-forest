@@ -48,6 +48,8 @@ export type BaseState = {
     displays: { [string]: Part },
     slotOf: { [string]: number },
     usedSlots: { [number]: boolean },
+    -- owner's name carved on the wooden gate arch
+    nameSign: TextLabel,
     -- fuse machine physical state: keys waiting in the glass jar
     cauldron: Part,
     dome: Part,
@@ -178,6 +180,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     -- (The gate arch keeps its single solid piece.)
     local WINDOW_BOTTOM = 5 -- band heights: 5 solid + 3 glass + 4 solid = 12
     local WINDOW_HEIGHT = 3
+    local archNameLabel: TextLabel? = nil
     for wallIndex, spec in wallSpecs do
         if spec.size.Y == WALL_HEIGHT then
             local bands = {
@@ -214,12 +217,32 @@ local function buildBase(index: number, cframe: CFrame): BaseState
                 piece.Parent = structure
             end
         else
+            -- Only the gate arch lands here: it doubles as the wooden NAME
+            -- BOARD, the owner's name carved on its front face
             local wall = Instance.new("Part")
             wall.Name = `Wall_{wallIndex}`
             wall.Size = spec.size
             wall.Color = Color3.fromRGB(96, 84, 66)
             wall.Material = Enum.Material.WoodPlanks
             wall.Anchored = true
+            local nameGui = Instance.new("SurfaceGui")
+            nameGui.Name = "NameSign"
+            nameGui.Face = Enum.NormalId.Front
+            nameGui.CanvasSize = Vector2.new(420, 110)
+            local ownerLabel = Instance.new("TextLabel")
+            ownerLabel.Name = "OwnerLabel"
+            ownerLabel.Size = UDim2.fromScale(0.9, 0.7)
+            ownerLabel.Position = UDim2.fromScale(0.05, 0.15)
+            ownerLabel.BackgroundTransparency = 1
+            ownerLabel.Font = Enum.Font.GothamBlack
+            ownerLabel.TextScaled = true
+            ownerLabel.TextColor3 = Color3.fromRGB(58, 44, 30) -- carved into the wood
+            ownerLabel.TextStrokeColor3 = Color3.fromRGB(140, 118, 90)
+            ownerLabel.TextStrokeTransparency = 0.6
+            ownerLabel.Text = ""
+            ownerLabel.Parent = nameGui
+            nameGui.Parent = wall
+            archNameLabel = ownerLabel
             wall.CFrame = cframe * CFrame.new(spec.offset)
             wall.Parent = structure
         end
@@ -761,6 +784,7 @@ local function buildBase(index: number, cframe: CFrame): BaseState
         displays = {},
         slotOf = {},
         usedSlots = {},
+        nameSign = archNameLabel :: TextLabel,
         cauldron = fuseMachine,
         dome = domePart,
         machineQueue = {},
@@ -1436,6 +1460,7 @@ local function assignBase(player: Player, data: Types.ProfileData)
     base.owner = player
     base.model:SetAttribute("OwnerUserId", player.UserId)
     base.model:SetAttribute("OwnerName", player.DisplayName)
+    base.nameSign.Text = player.DisplayName
     for _, border in base.claimOutline do
         border.Color = Color3.fromRGB(80, 220, 120)
     end
@@ -1457,6 +1482,7 @@ local function releaseBase(player: Player)
     base.owner = nil
     base.model:SetAttribute("OwnerUserId", nil)
     base.model:SetAttribute("OwnerName", nil)
+    base.nameSign.Text = ""
     base.model:SetAttribute("BarrierClosedUntil", nil)
     base.model:SetAttribute("BarrierCooldownUntil", nil)
     base.model:SetAttribute("BaseValue", nil)
