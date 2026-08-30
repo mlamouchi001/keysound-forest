@@ -50,6 +50,8 @@ export type BaseState = {
     usedSlots: { [number]: boolean },
     -- owner's name carved on the wooden gate arch
     nameSign: TextLabel,
+    -- per-base spawn pad: the owner's character loads HERE, never elsewhere
+    spawnLocation: SpawnLocation,
     -- fuse machine physical state: keys waiting in the glass jar
     cauldron: Part,
     dome: Part,
@@ -141,35 +143,10 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     floor.CFrame = cframe
     floor.Parent = model
 
-    -- HATCH: a real square hole cut through the floor at the back right,
-    -- dropping into the underground glass corridor below. Runtime CSG; if it
-    -- fails the floor stays solid and the corridor is unreachable decoration.
+    -- The hatch hole is cut LATER, asynchronously (see Init): SubtractAsync
+    -- yields on a web call, and cutting 12 floors inline here delays Init so
+    -- much that players can load before base assignment is wired.
     local floorPart: BasePart = floor
-    do
-        local cutter = Instance.new("Part")
-        cutter.Size = Vector3.new(4.2, FLOOR_SIZE.Y + 2, 4.2)
-        cutter.CFrame = cframe * CFrame.new(-18, 0, 26)
-        cutter.Anchored = true
-        cutter.Parent = Workspace
-        floor.Parent = Workspace
-        local ok, result = pcall(function()
-            return floor:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
-        end)
-        cutter:Destroy()
-        if ok and result ~= nil then
-            floor:Destroy()
-            result.Name = "Floor"
-            result.UsePartColor = true
-            result.Color = Color3.fromRGB(120, 100, 80)
-            result.Material = Enum.Material.WoodPlanks
-            result.Anchored = true
-            result.Parent = model
-            floorPart = result
-        else
-            warn("[BaseService] hatch CSG unavailable, floor stays solid")
-            floor.Parent = model
-        end
-    end
 
     -- Solid enclosure walls (always CanCollide, for everyone): back, sides,
     -- and two front segments leaving a single central gate opening.
@@ -903,9 +880,39 @@ local function buildBase(index: number, cframe: CFrame): BaseState
 
     model.Parent = Workspace:FindFirstChild("Bases")
 
+    -- Visible SPAWN PAD near the gate: a wooden disc with a glowing ring.
+    -- MUST be Neutral: a non-neutral SpawnLocation invalidates
+    -- Player.RespawnLocation and the engine falls back to the world origin.
+    -- Safe anyway: CharacterAutoLoads is off, characters only load through
+    -- assignBase, always with RespawnLocation already set.
+    local baseSpawn = Instance.new("SpawnLocation")
+    baseSpawn.Name = "BaseSpawn"
+    baseSpawn.Size = Vector3.new(6, 0.3, 6)
+    baseSpawn.Color = Color3.fromRGB(88, 74, 58)
+    baseSpawn.Material = Enum.Material.WoodPlanks
+    baseSpawn.CanCollide = false
+    baseSpawn.Anchored = true
+    baseSpawn.Enabled = true
+    baseSpawn.Neutral = true
+    baseSpawn.Duration = 0
+    baseSpawn.CFrame = cframe * CFrame.new(0, floorTop + 0.15, -8)
+    baseSpawn.Parent = model
+    local spawnRing = Instance.new("Part")
+    spawnRing.Name = "BaseSpawnRing"
+    spawnRing.Shape = Enum.PartType.Cylinder
+    spawnRing.Size = Vector3.new(0.12, 7, 7)
+    spawnRing.Color = Color3.fromRGB(140, 220, 255)
+    spawnRing.Material = Enum.Material.Neon
+    spawnRing.Transparency = 0.25
+    spawnRing.CanCollide = false
+    spawnRing.Anchored = true
+    spawnRing.CFrame = cframe * CFrame.new(0, floorTop + 0.08, -8) * CFrame.Angles(0, 0, math.rad(90))
+    spawnRing.Parent = model
+
     local state: BaseState = {
         model = model,
         floor = floorPart,
+        spawnLocation = baseSpawn,
         barrierLever = barrierLever,
         claimSensor = claimSensor,
         claimOutline = claimOutline,
@@ -1566,13 +1573,6 @@ function BaseService.GetBaseOf(player: Player): BaseState?
     return baseOf[player]
 end
 
-local function teleportToBase(player: Player, base: BaseState)
-    local character = player.Character
-    if character ~= nil then
-        character:PivotTo(base.floor.CFrame * CFrame.new(0, 4, 0))
-    end
-end
-
 local function assignBase(player: Player, data: Types.ProfileData)
     if baseOf[player] ~= nil then
         return
@@ -1603,7 +1603,26 @@ local function assignBase(player: Player, data: Types.ProfileData)
     updateBaseValue(base)
 
     baseOf[player] = base
-    teleportToBase(player, base)
+    -- ENGINE-guaranteed spawn in the base: the character only ever loads on
+    -- this base's spawn pad (CharacterAutoLoads is off), no teleport race.
+    player.RespawnLocation = base.spawnLocation
+    task.spawn(function()
+        pcall(function()
+            player:LoadCharacter()
+        end)
+        -- Safety net: measure where the character actually landed and force
+        -- it onto the pad if the engine put it anywhere else
+        local character = player.Character or player.CharacterAdded:Wait()
+        local root = character:WaitForChild("HumanoidRootPart", 5)
+        if
+            root ~= nil
+            and root:IsA("BasePart")
+            and baseOf[player] == base
+            and (root.Position - base.spawnLocation.Position).Magnitude > 15
+        then
+            character:PivotTo(base.spawnLocation.CFrame + Vector3.new(0, 4, 0))
+        end
+    end)
 end
 
 local function releaseBase(player: Player)
@@ -1642,6 +1661,44 @@ end
 
 function BaseService.Init()
     createBases()
+
+    -- Hatch holes, cut in the BACKGROUND: one template floor is cut by CSG
+    -- (a single yielding web call), then cloned into every base. Bases are
+    -- fully usable with solid floors until the swap lands.
+    task.spawn(function()
+        local template = Instance.new("Part")
+        template.Size = FLOOR_SIZE
+        template.CFrame = CFrame.new(0, -120, 0)
+        template.Anchored = true
+        template.Parent = Workspace
+        local cutter = Instance.new("Part")
+        cutter.Size = Vector3.new(4.2, FLOOR_SIZE.Y + 2, 4.2)
+        cutter.CFrame = template.CFrame * CFrame.new(-18, 0, 26)
+        cutter.Anchored = true
+        cutter.Parent = Workspace
+        local ok, cutFloor = pcall(function()
+            return template:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
+        end)
+        cutter:Destroy()
+        template:Destroy()
+        if not ok or cutFloor == nil then
+            warn("[BaseService] hatch CSG unavailable, floors stay solid")
+            return
+        end
+        cutFloor.Name = "Floor"
+        cutFloor.UsePartColor = true
+        cutFloor.Color = Color3.fromRGB(120, 100, 80)
+        cutFloor.Material = Enum.Material.WoodPlanks
+        cutFloor.Anchored = true
+        for _, base in bases do
+            local newFloor = cutFloor:Clone()
+            newFloor.CFrame = base.floor.CFrame
+            newFloor.Parent = base.model
+            base.floor:Destroy()
+            base.floor = newFloor
+        end
+        cutFloor:Destroy()
+    end)
 
     -- A key withdrawn from one's OWN base and voluntarily dropped goes back
     -- onto its podium (CarryService calls this from the DropKey handler)
@@ -1724,15 +1781,44 @@ function BaseService.Init()
         releaseBase(player)
     end)
 
-    Players.PlayerAdded:Connect(function(player)
-        player.CharacterAdded:Connect(function()
-            task.wait(0.1) -- let the character finish streaming in
-            local base = baseOf[player]
-            if base ~= nil then
-                teleportToBase(player, base)
+    -- CharacterAutoLoads is OFF: the first character load happens in
+    -- assignBase, straight onto the base's spawn pad. After a death we reload
+    -- the character ourselves (same guaranteed spawn point), and every spawn
+    -- gets a measured position safety net.
+    Players.CharacterAutoLoads = false
+    local function hookRespawns(player: Player)
+        player.CharacterAdded:Connect(function(character)
+            task.spawn(function()
+                local root = character:WaitForChild("HumanoidRootPart", 5)
+                task.wait(0.2)
+                local base = baseOf[player]
+                if
+                    base ~= nil
+                    and root ~= nil
+                    and root:IsA("BasePart")
+                    and root.Parent ~= nil
+                    and (root.Position - base.spawnLocation.Position).Magnitude > 15
+                then
+                    character:PivotTo(base.spawnLocation.CFrame + Vector3.new(0, 4, 0))
+                end
+            end)
+            local humanoid = character:WaitForChild("Humanoid", 10)
+            if humanoid ~= nil and humanoid:IsA("Humanoid") then
+                humanoid.Died:Connect(function()
+                    task.wait(4)
+                    if player.Parent ~= nil then
+                        pcall(function()
+                            player:LoadCharacter()
+                        end)
+                    end
+                end)
             end
         end)
-    end)
+    end
+    Players.PlayerAdded:Connect(hookRespawns)
+    for _, player in Players:GetPlayers() do
+        hookRespawns(player)
+    end
 end
 
 function BaseService.Start()
