@@ -161,15 +161,56 @@ local function buildBase(index: number, cframe: CFrame): BaseState
             offset = Vector3.new(0, floorTop + WALL_HEIGHT + 2, -halfZ - WALL_THICKNESS / 2),
         },
     }
+    -- Full-height walls are split into three stacked bands: solid low band,
+    -- LONG GLASS WINDOW ribbon running around the whole enclosure, solid top.
+    -- (The gate arch keeps its single solid piece.)
+    local WINDOW_BOTTOM = 5 -- band heights: 5 solid + 3 glass + 4 solid = 12
+    local WINDOW_HEIGHT = 3
     for wallIndex, spec in wallSpecs do
-        local wall = Instance.new("Part")
-        wall.Name = `Wall_{wallIndex}`
-        wall.Size = spec.size
-        wall.Color = Color3.fromRGB(96, 84, 66)
-        wall.Material = Enum.Material.WoodPlanks
-        wall.Anchored = true
-        wall.CFrame = cframe * CFrame.new(spec.offset)
-        wall.Parent = structure
+        if spec.size.Y == WALL_HEIGHT then
+            local bands = {
+                {
+                    height = WINDOW_BOTTOM,
+                    centerY = floorTop + WINDOW_BOTTOM / 2,
+                    glass = false,
+                },
+                {
+                    height = WINDOW_HEIGHT,
+                    centerY = floorTop + WINDOW_BOTTOM + WINDOW_HEIGHT / 2,
+                    glass = true,
+                },
+                {
+                    height = WALL_HEIGHT - WINDOW_BOTTOM - WINDOW_HEIGHT,
+                    centerY = floorTop + (WINDOW_BOTTOM + WINDOW_HEIGHT + WALL_HEIGHT) / 2,
+                    glass = false,
+                },
+            }
+            for bandIndex, band in bands do
+                local piece = Instance.new("Part")
+                piece.Name = `Wall_{wallIndex}_{bandIndex}`
+                piece.Size = Vector3.new(spec.size.X, band.height, spec.size.Z)
+                piece.Anchored = true
+                piece.CFrame = cframe * CFrame.new(spec.offset.X, band.centerY, spec.offset.Z)
+                if band.glass then
+                    piece.Color = Color3.fromRGB(170, 215, 245)
+                    piece.Material = Enum.Material.Glass
+                    piece.Transparency = 0.45
+                else
+                    piece.Color = Color3.fromRGB(96, 84, 66)
+                    piece.Material = Enum.Material.WoodPlanks
+                end
+                piece.Parent = structure
+            end
+        else
+            local wall = Instance.new("Part")
+            wall.Name = `Wall_{wallIndex}`
+            wall.Size = spec.size
+            wall.Color = Color3.fromRGB(96, 84, 66)
+            wall.Material = Enum.Material.WoodPlanks
+            wall.Anchored = true
+            wall.CFrame = cframe * CFrame.new(spec.offset)
+            wall.Parent = structure
+        end
     end
 
     -- Square pads marking every key slot on the floor (visible even when the
