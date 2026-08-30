@@ -40,13 +40,11 @@ lofi minimal.
 Les toasts jouent les sons intégrés définis dans `Config.UI_SOUNDS`
 (Success/Error/Theft/Info). Remplaçables par des uploads au même endroit.
 
-## Game Pass Robux (Freeze Slap, 49 R$) — ⚠️ à créer
+## Game Pass Robux (Freeze Slap, 49 R$) — ✅ fait
 
-1. Creator Dashboard → ton expérience → **Monetization → Passes** → créer
-   "Freeze Slap" au prix de **49 Robux**.
-2. Coller l'id dans `Config.GAMEPASSES` (`gamePassId`). `FreeForTesting` est
-   déjà à `false` : tant que l'id n'est pas collé, le pass est affiché
-   « Bientôt 49 R$ » et personne ne l'a.
+Pass créé sur l'expérience "Keysound Forest" (id 1966369019, 49 R$), branché
+dans `Config.GAMEPASSES`. Publier le jeu sur CETTE expérience pour que
+l'achat fonctionne en jeu.
 
 ## Developer Products à créer — ⚠️ SEUL vrai bloquant restant (Creator Dashboard → Monetization)
 

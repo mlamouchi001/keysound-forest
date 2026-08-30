@@ -508,7 +508,7 @@ Config.GAMEPASSES = {
         id = "freeze_slap",
         name = "Freeze Slap",
         description = "Gèle le joueur touché pendant 4 s ❄️",
-        gamePassId = 0, -- TODO: create the 49 R$ pass on the Creator Dashboard
+        gamePassId = 1966369019, -- 49 R$ pass on the "Keysound Forest" experience
         FreeForTesting = false,
         price = 49,
     },
