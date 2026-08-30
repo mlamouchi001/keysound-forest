@@ -301,7 +301,7 @@ local function buildKeyFloor(rng: Random, parent: Instance)
         Name = "KeySlab",
         Size = Vector3.new(half * 2, floorConfig.SlabTopY, half * 2),
         CFrame = CFrame.new(0, floorConfig.SlabTopY / 2, 0),
-        Color = Color3.fromRGB(96, 96, 102),
+        Color = Color3.fromRGB(70, 54, 40), -- warm dark base, part of the keyboard
         Material = Enum.Material.SmoothPlastic,
         CastShadow = false,
     }, folder)

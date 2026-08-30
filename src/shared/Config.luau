@@ -482,7 +482,9 @@ Config.MAP = {
         LetterChance = 1, -- every whole cap shows a letter
         CapHeight = 3.4, -- tall caps: deep grooves and a bigger press travel
         CapTopY = 2.6, -- world height of the cap surface
-        SlabTopY = 0.4, -- world height of the groove floor
+        -- Groove floor sits exactly PressDepth below the cap surface: a fully
+        -- pressed key ends FLUSH with it, so the ground never shows through
+        SlabTopY = 1,
         PressDepth = 1.6, -- how far a cap sinks underfoot
         PressSeconds = 0.07, -- sink duration (release is ~2x slower)
     },
