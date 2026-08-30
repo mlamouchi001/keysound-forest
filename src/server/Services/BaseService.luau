@@ -141,10 +141,35 @@ local function buildBase(index: number, cframe: CFrame): BaseState
     floor.CFrame = cframe
     floor.Parent = model
 
-    -- The hatch hole is cut LATER, asynchronously (see Init): SubtractAsync
-    -- yields on a web call, and cutting 12 floors inline here delayed Init so
-    -- much that players loaded before base assignment was wired.
+    -- HATCH: a real square hole cut through the floor at the back right,
+    -- dropping into the underground glass corridor below. Runtime CSG; if it
+    -- fails the floor stays solid and the corridor is unreachable decoration.
     local floorPart: BasePart = floor
+    do
+        local cutter = Instance.new("Part")
+        cutter.Size = Vector3.new(4.2, FLOOR_SIZE.Y + 2, 4.2)
+        cutter.CFrame = cframe * CFrame.new(-18, 0, 26)
+        cutter.Anchored = true
+        cutter.Parent = Workspace
+        floor.Parent = Workspace
+        local ok, result = pcall(function()
+            return floor:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
+        end)
+        cutter:Destroy()
+        if ok and result ~= nil then
+            floor:Destroy()
+            result.Name = "Floor"
+            result.UsePartColor = true
+            result.Color = Color3.fromRGB(120, 100, 80)
+            result.Material = Enum.Material.WoodPlanks
+            result.Anchored = true
+            result.Parent = model
+            floorPart = result
+        else
+            warn("[BaseService] hatch CSG unavailable, floor stays solid")
+            floor.Parent = model
+        end
+    end
 
     -- Solid enclosure walls (always CanCollide, for everyone): back, sides,
     -- and two front segments leaving a single central gate opening.
@@ -1617,44 +1642,6 @@ end
 
 function BaseService.Init()
     createBases()
-
-    -- Hatch holes, cut in the BACKGROUND: one template floor is cut by CSG
-    -- (a single yielding web call), then cloned into every base. Bases are
-    -- fully usable with solid floors until the swap lands.
-    task.spawn(function()
-        local template = Instance.new("Part")
-        template.Size = FLOOR_SIZE
-        template.CFrame = CFrame.new(0, -120, 0)
-        template.Anchored = true
-        template.Parent = Workspace
-        local cutter = Instance.new("Part")
-        cutter.Size = Vector3.new(4.2, FLOOR_SIZE.Y + 2, 4.2)
-        cutter.CFrame = template.CFrame * CFrame.new(-18, 0, 26)
-        cutter.Anchored = true
-        cutter.Parent = Workspace
-        local ok, cutFloor = pcall(function()
-            return template:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
-        end)
-        cutter:Destroy()
-        template:Destroy()
-        if not ok or cutFloor == nil then
-            warn("[BaseService] hatch CSG unavailable, floors stay solid")
-            return
-        end
-        cutFloor.Name = "Floor"
-        cutFloor.UsePartColor = true
-        cutFloor.Color = Color3.fromRGB(120, 100, 80)
-        cutFloor.Material = Enum.Material.WoodPlanks
-        cutFloor.Anchored = true
-        for _, base in bases do
-            local newFloor = cutFloor:Clone()
-            newFloor.CFrame = base.floor.CFrame
-            newFloor.Parent = base.model
-            base.floor:Destroy()
-            base.floor = newFloor
-        end
-        cutFloor:Destroy()
-    end)
 
     -- A key withdrawn from one's OWN base and voluntarily dropped goes back
     -- onto its podium (CarryService calls this from the DropKey handler)
