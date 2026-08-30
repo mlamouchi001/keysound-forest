@@ -349,53 +349,72 @@ local function buildToolFor(player: Player, itemId: string): Tool?
         return tool
     end
     if itemId == "freeze_slap" then
-        -- BLUE SLAP GLOVE (Slap-Battles style): one big blocky icy hand —
-        -- palm, four fingers and a thumb — wearing a neon frost cuff, with
-        -- the cold glow/mist aura. The freeze effect itself is unchanged.
+        -- BLUE SLAP GLOVE, smooth edition: rounded palm pad, capsule fingers
+        -- (cylinders with ball tips) and a rounded thumb — no hard block edges.
         local BLUE = Color3.fromRGB(62, 132, 240)
         local BLUE_LIGHT = Color3.fromRGB(96, 164, 255)
-        local tool, handle = makeTool("Freeze Slap", Vector3.new(0.85, 0.8, 0.85), BLUE, Enum.Material.SmoothPlastic)
+        local tool, handle = makeTool("Freeze Slap", Vector3.new(0.7, 0.7, 0.7), BLUE, Enum.Material.SmoothPlastic)
+        -- Smooth palm pad: a squashed sphere instead of a slab
         local palm = attachPart(
             handle,
             "Palm",
-            Enum.PartType.Block,
-            Vector3.new(1.9, 2, 0.68),
+            Enum.PartType.Ball,
+            Vector3.new(1.95, 2.15, 0.8),
             BLUE_LIGHT,
             Enum.Material.SmoothPlastic,
-            CFrame.new(0, 1.55, 0)
+            CFrame.new(0, 1.5, 0)
         )
-        -- Four fingers along the palm's top edge, middle ones taller
-        local fingerHeights = { 0.95, 1.25, 1.15, 0.85 }
+        -- Capsule fingers: vertical cylinder + ball tip, middle ones taller
+        local fingerHeights = { 0.85, 1.15, 1.05, 0.75 }
         for fingerIndex, fingerHeight in fingerHeights do
+            local x = -0.68 + (fingerIndex - 1) * 0.455
             attachPart(
                 handle,
                 "Finger",
-                Enum.PartType.Block,
-                Vector3.new(0.4, fingerHeight, 0.62),
+                Enum.PartType.Cylinder,
+                Vector3.new(fingerHeight, 0.42, 0.42),
                 BLUE,
                 Enum.Material.SmoothPlastic,
-                CFrame.new(-0.72 + (fingerIndex - 1) * 0.48, 2.55 + fingerHeight / 2, 0)
+                CFrame.new(x, 2.3 + fingerHeight / 2, 0) * CFrame.Angles(0, 0, math.rad(90))
+            )
+            attachPart(
+                handle,
+                "FingerTip",
+                Enum.PartType.Ball,
+                Vector3.new(0.42, 0.42, 0.42),
+                BLUE,
+                Enum.Material.SmoothPlastic,
+                CFrame.new(x, 2.3 + fingerHeight, 0)
             )
         end
-        -- Thumb splayed off the palm's side
+        -- Rounded thumb splayed off the palm's side
         attachPart(
             handle,
             "Thumb",
-            Enum.PartType.Block,
-            Vector3.new(0.42, 1.05, 0.62),
+            Enum.PartType.Cylinder,
+            Vector3.new(0.95, 0.44, 0.44),
             BLUE,
             Enum.Material.SmoothPlastic,
-            CFrame.new(1.12, 1.85, 0) * CFrame.Angles(0, 0, math.rad(-30))
+            CFrame.new(1.05, 1.8, 0) * CFrame.Angles(0, 0, math.rad(60))
         )
-        -- Neon frost cuff at the wrist
+        attachPart(
+            handle,
+            "ThumbTip",
+            Enum.PartType.Ball,
+            Vector3.new(0.44, 0.44, 0.44),
+            BLUE,
+            Enum.Material.SmoothPlastic,
+            CFrame.new(1.29, 2.21, 0)
+        )
+        -- Neon frost cuff: a smooth ring around the wrist
         attachPart(
             handle,
             "Cuff",
-            Enum.PartType.Block,
-            Vector3.new(1.25, 0.35, 1),
+            Enum.PartType.Cylinder,
+            Vector3.new(0.35, 1.25, 1.25),
             Color3.fromRGB(170, 230, 255),
             Enum.Material.Neon,
-            CFrame.new(0, 0.6, 0)
+            CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.rad(90))
         )
 
         -- Snowflake stamped on both faces of the palm
